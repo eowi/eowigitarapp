@@ -7,93 +7,106 @@ const RHYTHM_PRESETS = [
   {
     id: 'slow_tr',
     label: 'A YYA · A YYA · AYA',
-    arrows: '↓ ↑ ↑ ↓  ↓ ↑ ↑ ↓  ↓ ↑ ↓',
-    counts: '1 & 2 &  3 & 4 &  1 & 2',
-    notes: 'Türkçe akustik/indie rock klasiği: A YYA · A YYA · AYA akışıyla yumuşak bilek vuruşu.',
+    arrows: '↓ · ↑ ↑ ↓ · ↓ · ↑ ↑ ↓ · ↓ ↑ ↓ ·',
+    counts: '1 e & a  2 e & a  3 e & a  4 e & a',
+    subdiv: 4,
+    notes: 'Türkçe slow rock/akustik klasiği: A (nefes) YYA · A (nefes) YYA · AYA — gerçek duraksamalı 16’lık akış.',
   },
   {
     id: 'tr_classic_aayya',
     label: 'Türkçe Rock (A A YYA AYAY)',
-    arrows: '↓  ↓  ↑ ↑ ↓  ↓ ↑ ↓ ↑',
-    counts: '1  2  & 3 &  4 e & a',
-    notes: 'A A · YYA · AYAY — yerli rock ve akustik nakaratlarda en çok tutan akıcı 4/4 ritim.',
+    arrows: '↓ · · · ↓ · ↑ · ↑ · ↓ · ↓ ↑ ↓ ↑',
+    counts: '1 . . .  2 . & .  3 . & .  4 e & a',
+    subdiv: 4,
+    notes: 'A · A · YYA · AYAY — yerli rock ve akustik nakaratlarda en çok tutan dinamik 4/4 ritim.',
   },
   {
     id: 'pop_44',
-    label: 'Pop/Rock (A A Y Y A Y)',
-    arrows: '↓  ↓  ↑  ↑  ↓  ↑',
-    counts: '1   2  &  (3) &  4  &',
-    notes: 'Evrensel 4/4 pop-rock ritmi (Coldplay, Oasis, yerli pop); 3. vuruşta el boş aşağı iner.',
+    label: 'Pop/Rock (A · A Y · Y A Y)',
+    arrows: '↓ · ↓ ↑ · ↑ ↓ ↑',
+    counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
+    notes: 'Evrensel 4/4 pop-rock ritmi: 1’den sonra ve 3. vuruşta el tellere değmeden boş geçer.',
   },
   {
     id: 'indie_mute',
-    label: 'Susturmalı Pop (A S Y Y A Y)',
-    arrows: '↓  x  ↑  ↑  ↓  ↑',
-    counts: '1  2  &  (3) &  4  &',
-    notes: '2. vuruşta sağ el ayasıyla telleri hafif susturarak (x/S) enerjik akustik/pop groove ver.',
+    label: 'Susturmalı Pop (A · S Y · Y A Y)',
+    arrows: '↓ · x ↑ · ↑ ↓ ↑',
+    counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
+    notes: '2. vuruşta sağ el ayasıyla telleri susturup (S/x) 3. vuruşu boş geçerek canlı groove yakala.',
   },
   {
     id: 'rock_tr',
-    label: 'Yerli Rock (A A Y A Y)',
-    arrows: '↓  ↓  ↑  ↓  ↑',
-    counts: '1   2  &  3  &  4',
-    notes: 'Duman, Mor ve Ötesi, Teoman tarzı güçlü ve net orta tempo rock eşlik ritmi.',
+    label: 'Yerli Rock (A · A Y A · A Y)',
+    arrows: '↓ · ↓ ↑ ↓ · ↓ ↑',
+    counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
+    notes: 'Duman, Mor ve Ötesi, Teoman tarzı güçlü ve oturaklı orta tempo rock ritmi.',
   },
   {
     id: 'grunge_90s',
-    label: "90'lar Grunge (A A · A Y A Y)",
-    arrows: '↓  ↓  ·  ↓  ↑  ↓  ↑',
-    counts: '1  2  &  3  &  4  &',
-    notes: 'Nirvana, Pearl Jam, Kurban tarzı ilk 2 vuruş güçlü aksanlı, devamı akıcı rock ritmi.',
+    label: "90'lar Grunge (A · A · A Y A Y)",
+    arrows: '↓ · ↓ · ↓ ↑ ↓ ↑',
+    counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
+    notes: 'Nirvana, Pearl Jam, Kurban tarzı ilk iki vuruş güçlü ve nefesli, devamı akıcı rock.',
   },
   {
     id: 'rock_8',
     label: "Punk / Hard Rock (8'lik A)",
-    arrows: '↓  ↓  ↓  ↓  ↓  ↓  ↓  ↓',
+    arrows: '↓ ↓ ↓ ↓ ↓ ↓ ↓ ↓',
     counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
     notes: 'Drive/Distortion tonlarda hafif palm-mute ile sıkı 8’lik aşağı vuruşlar (Green Day, Manga).',
   },
   {
     id: 'metal_gallop',
-    label: 'Metal Gallop (A A Y)',
-    arrows: '↓  ↓  ↑  ↓  ↓  ↑  ↓  ↓  ↑',
-    counts: '1 & a  2 & a  3 & a',
-    notes: 'Iron Maiden, Metallica, Pentagram tarzı köprüde sıkı palm-mute ile dörtnala (gallop) pena vuruşu.',
+    label: 'Metal Gallop (A · A Y)',
+    arrows: '↓ · ↓ ↑ ↓ · ↓ ↑ ↓ · ↓ ↑ ↓ · ↓ ↑',
+    counts: '1 . & a  2 . & a  3 . & a  4 . & a',
+    subdiv: 4,
+    notes: 'Iron Maiden, Metallica, Pentagram tarzı köprüde palm-mute ile gerçek dörtnala (gallop) ritim.',
   },
   {
     id: 'funk_16',
-    label: 'Funk / RHCP (A S Y S A Y S Y)',
-    arrows: '↓  x  ↑  x  ↓  ↑  x  ↑',
-    counts: '1 e & a 2 e & a',
+    label: 'Funk / RHCP (16’lık)',
+    arrows: '↓ · x ↑ · x ↓ ↑ · x ↑ · ↓ x ↑ x',
+    counts: '1 e & a  2 e & a  3 e & a  4 e & a',
+    subdiv: 4,
     notes: 'Pacifica 2. veya 4. pozisyonda gevşek bilekle susturmalı 16’lık funk/indie ritmi.',
   },
   {
     id: 'reggae_ska',
-    label: 'Reggae / Ska (· S Y · S Y)',
-    arrows: '·  x  ↑  ·  x  ↑',
-    counts: '1  2  &  3  4  &',
-    notes: 'Zayıf vuruşlarda keskin ve kısa yukarı vuruşlar (Athena / ska / reggae).',
+    label: 'Reggae / Ska (· · S Y)',
+    arrows: '· · x ↑ · · x ↑',
+    counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
+    notes: '1 ve 3 boş; 2 ve 4’te keskin susturma ve kısa yukarı vuruş (Athena / ska / reggae).',
   },
   {
     id: 'waltz_68',
-    label: '6/8 Balad / Blues (A A Y A A Y)',
-    arrows: '↓  ↓  ↑  ↓  ↓  ↑',
-    counts: '1  2  3  4  5  6',
+    label: '6/8 Balad / Blues',
+    arrows: '↓ · ↓ ↓ · ↑',
+    counts: '1 2 3 4 5 6',
+    subdiv: 2,
     notes: '1. ve 4. vuruşlara aksan vererek duygusal 6/8 rock balad ve slow blues salınımı yakala.',
   },
   {
     id: 'aksak_98',
     label: 'Anadolu 9/8 Aksak',
-    arrows: '↓  ↑  ↓  ↑  ↓  ↑  ↓  ↓  ↑',
-    counts: '1-2  1-2  1-2  1-2-3',
+    arrows: '↓ ↑ ↓ ↑ ↓ ↑ ↓ · ↑',
+    counts: '1-2 1-2 1-2 1-2-3',
+    subdiv: 2,
     notes: '2+2+2+3 aksak ölçü (Anadolu rock ve Türkçe türkü-rock geçişleri için).',
   },
   {
     id: 'arpej_slow',
     label: 'Sakin / Arpej',
-    arrows: '↓  ·  ↓  ·  ↑  ·  ↓  ·',
-    counts: '1  &  2  &  3  &  4  &',
-    notes: 'Kıta bölümlerinde sakin, nefes alan tekli/seyrek vuruş veya parmak arpeji.',
+    arrows: '↓ · · ↑ · ↓ · ↑',
+    counts: '1 & 2 & 3 & 4 &',
+    subdiv: 2,
+    notes: 'Kıta bölümlerinde sakin, nefes alan seyrek vuruş veya arpej.',
   },
 ];
 
@@ -133,22 +146,37 @@ function formatTabReaderHtml(rawText) {
 function normalizeStrumInput(input) {
   const s = String(input || '').trim();
   if (!s) return '';
-  // If user typed Turkish A/Y/S letters (e.g. "a yya a yya aya"), convert nicely to arrows!
-  if (/^[aydsuxAYDSUX\s.\-|/]+$/.test(s)) {
-    return s
-      .replace(/[aAdD]/g, '↓')
-      .replace(/[yYuU]/g, '↑')
-      .replace(/[sSxX]/g, 'x')
-      .replace(/([↓↑x])(?=[↓↑x])/g, '$1 ')
-      .replace(/\s{2,}/g, '  ');
+  // If user typed Turkish A/Y/S letters (e.g. "a yya a yya aya" or "a . yya"), preserve spaces/dots as rhythmic pauses (·)!
+  if (/^[aydsuxAYDSUX\s.·\-|/]+$/.test(s)) {
+    const groups = s
+      .replace(/[\-|/]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    return groups
+      .map((grp) =>
+        grp
+          .replace(/[.·]+/g, '·')
+          .replace(/[aAdD]/g, '↓')
+          .replace(/[yYuU]/g, '↑')
+          .replace(/[sSxX]/g, 'x')
+          .split('')
+          .join(' ')
+      )
+      .join(' · ');
   }
   return s;
 }
 
 function parseStrumSteps(arrowsStr) {
-  const normalized = normalizeStrumInput(arrowsStr || '↓ ↓ ↑ ↑ ↓ ↑');
-  const raw = normalized.match(/[↓↑x·]/g) || ['↓', '↓', '↑', '↑', '↓', '↑'];
-  return raw;
+  const rawStr = String(arrowsStr || '↓ · ↓ ↑ · ↑ ↓ ↑');
+  const normalized = normalizeStrumInput(rawStr);
+  // If the string already contains explicit pauses (·), respect them verbatim
+  if (normalized.includes('·')) {
+    return normalized.match(/[↓↑x·]/g) || ['↓', '·', '↓', '↑', '·', '↑', '↓', '↑'];
+  }
+  // Otherwise convert double-spaces (group gaps) into rhythmic pause tokens so spacing is felt!
+  const withRests = normalized.replace(/\s{2,}/g, ' · ');
+  return withRests.match(/[↓↑x·]/g) || ['↓', '·', '↓', '↑', '·', '↑', '↓', '↑'];
 }
 
 export class PlaySheetView {
@@ -586,7 +614,11 @@ export class PlaySheetView {
     const chordSymbols = this._getStrumChordList(this.song);
     const chordFreqBank = chordSymbols.map((sym) => this._chordSymbolToFreqs(sym));
     const bpm = Math.max(40, Math.min(220, (this.song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1)));
-    const stepMs = Math.round((60000 / bpm) / 2);
+    // 10+ steps = 16th-note groove (4 steps/beat); <= 9 steps = 8th-note groove (2 steps/beat)
+    const subdiv =
+      Number(this.song.strummingPattern?.subdiv) ||
+      (steps.length >= 10 ? 4 : 2);
+    const stepMs = Math.max(70, Math.round((60000 / bpm) / subdiv));
 
     const btn = this.container.querySelector('[data-strum-play]');
     if (btn) {
@@ -741,6 +773,7 @@ export class PlaySheetView {
           this.song.strummingPattern = {
             arrows: preset.arrows,
             counts: preset.counts,
+            subdiv: preset.subdiv,
             notes: preset.notes,
           };
           this.callbacks.onStrumSave?.(this.song.strummingPattern);
@@ -757,9 +790,12 @@ export class PlaySheetView {
           const arrIn = this.container.querySelector('[data-strum-arrows-input]');
           const noteIn = this.container.querySelector('[data-strum-notes-input]');
           if (arrIn) {
+            const cleanedArrows = normalizeStrumInput(arrIn.value) || this.song.strummingPattern?.arrows || '';
+            const stepLen = parseStrumSteps(cleanedArrows).length;
             this.song.strummingPattern = {
               ...this.song.strummingPattern,
-              arrows: normalizeStrumInput(arrIn.value) || this.song.strummingPattern?.arrows || '',
+              arrows: cleanedArrows,
+              subdiv: stepLen >= 10 ? 4 : 2,
               notes: noteIn ? noteIn.value.trim() : this.song.strummingPattern?.notes || '',
             };
             this.callbacks.onStrumSave?.(this.song.strummingPattern);
