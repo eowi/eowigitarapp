@@ -1,10 +1,15 @@
 import { TUNING_PRESETS } from '../data/starterPresets.js';
 import { audioEngine } from './audioEngine.js';
+import { buildChordDiagramSvg } from './chordDiagram.js';
 import {
   NOTE_NAMES_SHARP,
   INTERVAL_LABELS,
   SCALES,
+  CHORD_CATALOG_GROUPS,
   identifyChordFromMidis,
+  getChordVoicings,
+  getSuggestedChordsForKey,
+  parseChordSymbol,
   midiToFreq,
   noteNameToPc,
   pcToNoteName,
@@ -28,8 +33,15 @@ export class FretboardHubView {
     this.container = container;
     this.callbacks = callbacks;
 
-    this.mode = 'chord'; // 'chord' | 'solo'
+    this.mode = 'library'; // 'library' | 'chord' | 'solo'
     this.tuningId = 'standard';
+
+    // Chord Dictionary ("Tüm Akorlar") state
+    this.libRoot = 'C';
+    this.libGroup = 'extended';
+    this.libQuality = 'add11';
+    this.libVoicingIdx = 0;
+    this.libSearch = '';
 
     // Reverse chord state: array of 6 entries ordered low-E (idx 0) to high-e (idx 5)
     // null = muted (X), 0 = open (O), 1..15 = fret number
@@ -48,7 +60,7 @@ export class FretboardHubView {
 
   setSongContext(song) {
     this.activeSongContext = song;
-    if (this.mode === 'solo') this.render();
+    if (this.mode === 'solo' || this.mode === 'library') this.render();
   }
 
   openSoloForSong(rootNote, scaleId) {
@@ -73,15 +85,172 @@ export class FretboardHubView {
   render() {
     this.container.innerHTML = `
       <div class="subtab-bar">
+        <button type="button" class="subtab-btn ${this.mode === 'library' ? 'is-active' : ''}" data-fb-mode="library">
+          Tüm Akorlar
+        </button>
         <button type="button" class="subtab-btn ${this.mode === 'chord' ? 'is-active' : ''}" data-fb-mode="chord">
-          Ters Akor Bulucu
+          Ters Bulucu
         </button>
         <button type="button" class="subtab-btn ${this.mode === 'solo' ? 'is-active' : ''}" data-fb-mode="solo">
           Solo Haritası
         </button>
       </div>
 
-      ${this.mode === 'chord' ? this._renderChordFinder() : this._renderSoloMap()}
+      ${
+        this.mode === 'library'
+          ? this._renderChordLibrary()
+          : this.mode === 'chord'
+            ? this._renderChordFinder()
+            : this._renderSoloMap()
+      }
+    `;
+  }
+
+  _renderChordLibrary() {
+    const activeSymbol = this.libSearch.trim()
+      ? this.libSearch.trim()
+      : `${this.libRoot}${this.libQuality}`;
+    const data = getChordVoicings(activeSymbol);
+    const voicingIdx = data ? Math.min(this.libVoicingIdx, Math.max(0, data.voicings.length - 1)) : 0;
+    const activeVoicing = data?.voicings?.[voicingIdx] || null;
+    const activeGroup =
+      CHORD_CATALOG_GROUPS.find((g) => g.id === this.libGroup) || CHORD_CATALOG_GROUPS[0];
+
+    const songSuggestions = this.activeSongContext
+      ? getSuggestedChordsForKey(
+          this.activeSongContext.rootNote,
+          this.activeSongContext.key,
+          this.activeSongContext.scaleType
+        )
+      : [];
+
+    return `
+      <div class="card">
+        <div class="card-head wrap">
+          <div>
+            <div class="eyebrow">TÜM AKORLAR · 12 KÖK × 30 TİP</div>
+            <h3>Akor Sözlüğü &amp; Bulucu</h3>
+          </div>
+          <span class="tiny-pill">360+ Akor</span>
+        </div>
+
+        <input type="search" class="text-input" data-lib-search value="${escapeHtml(this.libSearch)}"
+               placeholder="Doğrudan akor yaz: ör. Bm11, Cadd11, G#m7, E7#9, D/F#..." />
+
+        <div class="sub-label" style="margin-top:12px;">KÖK NOTA</div>
+        <div class="root-note-grid">
+          ${NOTE_NAMES_SHARP.map(
+            (n) => `
+            <button type="button" class="root-pill ${!this.libSearch && n === this.libRoot ? 'is-active' : ''}" data-lib-root="${n}">
+              ${n}
+            </button>`
+          ).join('')}
+        </div>
+
+        <div class="segmented" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:10px;">
+          ${CHORD_CATALOG_GROUPS.map(
+            (g) => `
+            <button type="button" class="${g.id === this.libGroup ? 'is-active' : ''}" data-lib-group="${g.id}">
+              ${g.label}
+            </button>`
+          ).join('')}
+        </div>
+
+        <div class="quality-pills-grid">
+          ${activeGroup.qualities
+            .map(
+              (q) => `
+            <button type="button" class="mini-chip ${!this.libSearch && q.id === this.libQuality ? 'is-active' : ''}" data-lib-qual="${escapeHtml(q.id)}">
+              ${escapeHtml(this.libRoot)}${escapeHtml(q.sample)}
+            </button>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      ${
+        data && activeVoicing
+          ? `
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <div class="eyebrow">SEÇİLİ AKOR</div>
+              <div class="chord-big-name">${escapeHtml(data.symbol)}</div>
+              <div class="chord-tr-name">${escapeHtml(data.turkishName)}</div>
+            </div>
+            <div class="chord-top-actions">
+              <button type="button" class="btn-chip is-primary" data-lib-strum>▶ Dinle</button>
+              <button type="button" class="btn-chip" data-lib-to-fretboard>Klavyede Aç</button>
+            </div>
+          </div>
+
+          <div class="chord-modal-pills">
+            ${data.voicings
+              .map(
+                (v, idx) => `
+              <button type="button" class="mini-chip ${idx === voicingIdx ? 'is-active' : ''}" data-lib-pos="${idx}">
+                ${escapeHtml(v.label)}
+              </button>`
+              )
+              .join('')}
+          </div>
+
+          <div class="chord-diagram-stage">
+            ${buildChordDiagramSvg(activeVoicing)}
+          </div>
+
+          ${
+            data.intervals?.length
+              ? `
+            <div class="chord-notes-strip" style="justify-content:center;">
+              ${data.intervals
+                .map(
+                  (it) => `
+                <span class="note-interval-pill ${it.interval === 'R' ? 'is-root' : ''}">
+                  <strong>${it.note}</strong>
+                  <small>${it.interval}</small>
+                </span>`
+                )
+                .join('')}
+            </div>`
+              : ''
+          }
+        </div>`
+          : `<div class="empty-state">"${escapeHtml(activeSymbol)}" akoru tanınamadı. Örnek: <strong>Bm11</strong>, <strong>Cadd11</strong>, <strong>F#m7b5</strong>, <strong>E7#9</strong></div>`
+      }
+
+      ${
+        this.activeSongContext && songSuggestions.length
+          ? `
+        <div class="card">
+          <div class="card-head wrap">
+            <div>
+              <div class="eyebrow">ARMONİ ÖNERİSİ · ${escapeHtml(this.activeSongContext.key)}</div>
+              <h3>“${escapeHtml(this.activeSongContext.songTitle)}” İçin Yakışan Akorlar</h3>
+            </div>
+          </div>
+          ${songSuggestions
+            .map(
+              (grp) => `
+            <div class="suggest-group">
+              <div class="sub-label">${escapeHtml(grp.group)}</div>
+              <div class="suggest-chords-grid">
+                ${grp.chords
+                  .map(
+                    (c) => `
+                  <button type="button" class="suggest-chord-btn" data-lib-pick="${escapeHtml(c.symbol)}">
+                    <strong>${escapeHtml(c.symbol)}</strong>
+                    <span>${escapeHtml(c.why)}</span>
+                  </button>`
+                  )
+                  .join('')}
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>`
+          : ''
+      }
     `;
   }
 
@@ -410,11 +579,104 @@ export class FretboardHubView {
   }
 
   _bindEvents() {
+    this.container.addEventListener('input', (e) => {
+      const search = e.target.closest('[data-lib-search]');
+      if (!search) return;
+      this.libSearch = search.value;
+      this.libVoicingIdx = 0;
+      const pos = search.selectionStart;
+      this.render();
+      const nextEl = this.container.querySelector('[data-lib-search]');
+      if (nextEl) {
+        nextEl.focus();
+        nextEl.setSelectionRange(pos, pos);
+      }
+    });
+
     this.container.addEventListener('click', (e) => {
       const modeBtn = e.target.closest('[data-fb-mode]');
       if (modeBtn) {
         this.mode = modeBtn.dataset.fbMode;
         this.render();
+        return;
+      }
+
+      // Chord Library interactions
+      const libRootBtn = e.target.closest('[data-lib-root]');
+      if (libRootBtn) {
+        this.libRoot = libRootBtn.dataset.libRoot;
+        this.libSearch = '';
+        this.libVoicingIdx = 0;
+        this.render();
+        this._strumCurrentLibChord();
+        return;
+      }
+
+      const libGrpBtn = e.target.closest('[data-lib-group]');
+      if (libGrpBtn) {
+        this.libGroup = libGrpBtn.dataset.libGroup;
+        const grp = CHORD_CATALOG_GROUPS.find((g) => g.id === this.libGroup);
+        if (grp?.qualities?.length && !grp.qualities.some((q) => q.id === this.libQuality)) {
+          this.libQuality = grp.qualities[0].id;
+        }
+        this.libSearch = '';
+        this.libVoicingIdx = 0;
+        this.render();
+        return;
+      }
+
+      const libQualBtn = e.target.closest('[data-lib-qual]');
+      if (libQualBtn) {
+        this.libQuality = libQualBtn.dataset.libQual;
+        this.libSearch = '';
+        this.libVoicingIdx = 0;
+        this.render();
+        this._strumCurrentLibChord();
+        return;
+      }
+
+      const libPosBtn = e.target.closest('[data-lib-pos]');
+      if (libPosBtn) {
+        this.libVoicingIdx = Number(libPosBtn.dataset.libPos) || 0;
+        this.render();
+        this._strumCurrentLibChord();
+        return;
+      }
+
+      const libPickBtn = e.target.closest('[data-lib-pick]');
+      if (libPickBtn) {
+        const sym = libPickBtn.dataset.libPick;
+        const parsed = parseChordSymbol(sym);
+        if (parsed) {
+          this.libRoot = parsed.canonicalRoot;
+          this.libQuality = parsed.quality;
+          const foundGrp = CHORD_CATALOG_GROUPS.find((g) =>
+            g.qualities.some((q) => q.id === parsed.quality)
+          );
+          if (foundGrp) this.libGroup = foundGrp.id;
+          this.libSearch = '';
+        } else {
+          this.libSearch = sym;
+        }
+        this.libVoicingIdx = 0;
+        this.render();
+        this._strumCurrentLibChord();
+        window.scrollTo(0, 0);
+        return;
+      }
+
+      if (e.target.closest('[data-lib-strum]')) {
+        this._strumCurrentLibChord();
+        return;
+      }
+
+      if (e.target.closest('[data-lib-to-fretboard]')) {
+        const sym = this.libSearch.trim() || `${this.libRoot}${this.libQuality}`;
+        const data = getChordVoicings(sym);
+        const v = data?.voicings?.[this.libVoicingIdx] || data?.voicings?.[0];
+        if (v) {
+          this.openChordShape(v.frets);
+        }
         return;
       }
 
@@ -538,5 +800,18 @@ export class FretboardHubView {
         this.render();
       }
     });
+  }
+
+  _strumCurrentLibChord() {
+    const sym = this.libSearch.trim() || `${this.libRoot}${this.libQuality}`;
+    const data = getChordVoicings(sym);
+    const v = data?.voicings?.[this.libVoicingIdx] || data?.voicings?.[0];
+    if (!v) return;
+    const openMidis = [40, 45, 50, 55, 59, 64];
+    const freqs = [];
+    v.frets.forEach((f, sIdx) => {
+      if (f >= 0) freqs.push(midiToFreq(openMidis[sIdx] + f));
+    });
+    audioEngine.strumChord(freqs, 0.042);
   }
 }

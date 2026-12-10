@@ -1305,6 +1305,57 @@ button {
   margin-left: 4px;
 }
 
+.quality-pills-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.suggest-group {
+  margin-top: 10px;
+}
+
+.suggest-group:first-of-type {
+  margin-top: 2px;
+}
+
+.suggest-chords-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.suggest-chord-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.suggest-chord-btn strong {
+  font-size: 14.5px;
+  color: var(--brass);
+}
+
+.suggest-chord-btn span {
+  font-size: 11px;
+  color: var(--text-soft);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.suggest-chord-btn:active,
+.suggest-chord-btn:hover {
+  border-color: var(--brass);
+  background: var(--brass-soft);
+}
+
 .strum-box {
   background: var(--surface-2);
   border: 1px solid var(--border);

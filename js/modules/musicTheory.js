@@ -380,10 +380,61 @@ export function getRelativeScaleInfo(rootNote, scaleId) {
 }
 
 // =========================================================================
-// CHORD VOICING & DIAGRAM GENERATOR (Tappable Chords in Play Sheet)
+// CHORD VOICING, FULL CHORD DICTIONARY & SONG HARMONY SUGGESTIONS
 // =========================================================================
 
 const STANDARD_OPEN_MIDIS = [40, 45, 50, 55, 59, 64]; // E2 A2 D3 G3 B3 E4
+
+export const CHORD_CATALOG_GROUPS = [
+  {
+    id: 'basic',
+    label: 'Temel',
+    qualities: [
+      { id: '', label: 'Majör', sample: '' },
+      { id: 'm', label: 'Minör', sample: 'm' },
+      { id: '5', label: 'Power (5)', sample: '5' },
+      { id: 'sus2', label: 'sus2', sample: 'sus2' },
+      { id: 'sus4', label: 'sus4', sample: 'sus4' },
+      { id: 'dim', label: 'dim', sample: 'dim' },
+      { id: 'aug', label: 'aug', sample: 'aug' },
+    ],
+  },
+  {
+    id: 'sevenths',
+    label: "6'lı & 7'li",
+    qualities: [
+      { id: '7', label: '7', sample: '7' },
+      { id: 'maj7', label: 'maj7', sample: 'maj7' },
+      { id: 'm7', label: 'm7', sample: 'm7' },
+      { id: 'm(maj7)', label: 'm(maj7)', sample: 'm(maj7)' },
+      { id: '6', label: '6', sample: '6' },
+      { id: 'm6', label: 'm6', sample: 'm6' },
+      { id: '7sus4', label: '7sus4', sample: '7sus4' },
+      { id: 'm7b5', label: 'm7b5', sample: 'm7b5' },
+      { id: 'dim7', label: 'dim7', sample: 'dim7' },
+    ],
+  },
+  {
+    id: 'extended',
+    label: '9 · 11 · 13 & Zengin',
+    qualities: [
+      { id: 'add9', label: 'add9', sample: 'add9' },
+      { id: 'm(add9)', label: 'm(add9)', sample: 'm(add9)' },
+      { id: 'add11', label: 'add11', sample: 'add11' },
+      { id: '9', label: '9', sample: '9' },
+      { id: 'maj9', label: 'maj9', sample: 'maj9' },
+      { id: 'm9', label: 'm9', sample: 'm9' },
+      { id: '6/9', label: '6/9', sample: '6/9' },
+      { id: '7#9', label: '7#9', sample: '7#9' },
+      { id: '7b9', label: '7b9', sample: '7b9' },
+      { id: '11', label: '11', sample: '11' },
+      { id: 'm11', label: 'm11', sample: 'm11' },
+      { id: '13', label: '13', sample: '13' },
+      { id: 'maj13', label: 'maj13', sample: 'maj13' },
+      { id: 'm13', label: 'm13', sample: 'm13' },
+    ],
+  },
+];
 
 // Open / classic voicings: [6th, 5th, 4th, 3rd, 2nd, 1st] where -1 = muted (X), 0 = open
 const OPEN_VOICING_DB = {
@@ -410,12 +461,32 @@ const OPEN_VOICING_DB = {
   Fmaj7: [{ label: 'Açık Pozisyon', frets: [-1, -1, 3, 2, 1, 0] }],
   Gmaj7: [{ label: 'Açık Pozisyon', frets: [3, 2, 0, 0, 0, 2] }],
   Amaj7: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 1, 2, 0] }],
+  Emaj7: [{ label: 'Açık Pozisyon', frets: [0, 2, 1, 1, 0, 0] }],
   Cadd9: [{ label: 'Açık Pozisyon', frets: [-1, 3, 2, 0, 3, 3] }],
+  Gadd9: [{ label: 'Açık Pozisyon', frets: [3, 2, 0, 2, 0, 3] }],
+  Dadd9: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 0] }],
+  Aadd9: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 4, 2, 0] }],
+  Eadd9: [{ label: 'Açık Pozisyon', frets: [0, 2, 4, 1, 0, 0] }],
+  'Em(add9)': [{ label: 'Açık Pozisyon', frets: [0, 2, 4, 0, 0, 0] }],
+  'Am(add9)': [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 4, 1, 0] }],
+  Cadd11: [{ label: 'Açık Pozisyon', frets: [-1, 3, 2, 0, 1, 1] }, { label: '3. Perde Bare', frets: [-1, 3, 3, 5, 5, 3], barre: { fret: 3, from: 1, to: 5 } }],
+  Dadd11: [{ label: 'Açık (C-Tipi Kaydırma)', frets: [-1, 5, 4, 0, 3, 0] }],
+  Aadd11: [{ label: 'Açık Pozisyon', frets: [-1, 0, 0, 2, 2, 0] }],
+  Eadd11: [{ label: 'Açık Pozisyon', frets: [0, 0, 2, 1, 0, 0] }],
+  Em9: [{ label: 'Açık Pozisyon', frets: [0, 2, 0, 0, 0, 2] }, { label: 'Zengin Em9', frets: [0, 2, 4, 0, 3, 0] }],
+  Am9: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 4, 1, 3] }],
+  Em11: [{ label: 'Açık Pozisyon', frets: [0, 0, 0, 0, 0, 0] }, { label: 'Sıcak Em11', frets: [0, 2, 0, 2, 3, 0] }],
+  Am11: [{ label: 'Açık Pozisyon', frets: [-1, 0, 0, 0, 1, 0] }],
+  E9: [{ label: 'Açık Pozisyon', frets: [0, 2, 0, 1, 0, 2] }],
+  A9: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 4, 2, 3] }],
   Dsus2: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 0] }],
   Dsus4: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 3] }],
   Asus2: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 2, 0, 0] }],
   Asus4: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 2, 3, 0] }],
   Esus4: [{ label: 'Açık Pozisyon', frets: [0, 2, 2, 2, 0, 0] }],
+  A7sus4: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 0, 3, 0] }],
+  E7sus4: [{ label: 'Açık Pozisyon', frets: [0, 2, 0, 2, 0, 0] }],
+  D7sus4: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 1, 3] }],
   'D/F#': [{ label: 'Başparmak / F# Bas', frets: [2, -1, 0, 2, 3, 2] }],
   'C/G': [{ label: 'G Bas', frets: [3, 3, 2, 0, 1, 0] }],
   'G/B': [{ label: 'B Bas', frets: [-1, 2, 0, 0, 3, 3] }],
@@ -423,37 +494,67 @@ const OPEN_VOICING_DB = {
   'Em/G': [{ label: 'G Bas', frets: [3, 2, 2, 0, 0, 0] }],
 };
 
-// Movable E-shape (6th string root = E, pc 4) & A-shape (5th string root = A, pc 9) templates
+// Movable E-shape (6th string root = E, pc 4) & A-shape (5th string root = A, pc 9)
+// null = muted string; numeric values are relative to baseFret (can be negative like -1 when baseFret >= 1)
 const E_SHAPES = {
   '': { offsets: [0, 2, 2, 1, 0, 0], barreFrom: 0, barreTo: 5 },
   m: { offsets: [0, 2, 2, 0, 0, 0], barreFrom: 0, barreTo: 5 },
   '7': { offsets: [0, 2, 0, 1, 0, 0], barreFrom: 0, barreTo: 5 },
   m7: { offsets: [0, 2, 0, 0, 0, 0], barreFrom: 0, barreTo: 5 },
-  maj7: { offsets: [0, -1, 1, 1, 0, -1], barreFrom: null },
+  maj7: { offsets: [0, null, 1, 1, 0, null], barreFrom: null },
+  'm(maj7)': { offsets: [0, 2, 1, 0, 0, 0], barreFrom: 0, barreTo: 5 },
   sus4: { offsets: [0, 2, 2, 2, 0, 0], barreFrom: 0, barreTo: 5 },
   sus2: { offsets: [0, 2, 4, 4, 0, 0], barreFrom: 0, barreTo: 5 },
-  '5': { offsets: [0, 2, 2, -1, -1, -1], barreFrom: null },
-  dim: { offsets: [0, 1, 2, 0, -1, -1], barreFrom: null },
-  aug: { offsets: [0, 3, 2, 1, 1, -1], barreFrom: null },
-  '6': { offsets: [0, -1, 2, 1, 2, -1], barreFrom: null },
-  m6: { offsets: [0, -1, 2, 0, 2, -1], barreFrom: null },
+  '7sus4': { offsets: [0, 2, 0, 2, 0, 0], barreFrom: 0, barreTo: 5 },
+  '5': { offsets: [0, 2, 2, null, null, null], barreFrom: null },
+  dim: { offsets: [0, 1, 2, 0, null, null], barreFrom: null },
+  dim7: { offsets: [0, 1, 2, 0, 2, 0], barreFrom: 0, barreTo: 5 },
+  aug: { offsets: [0, 3, 2, 1, 1, null], barreFrom: null },
+  '6': { offsets: [0, null, 2, 1, 2, null], barreFrom: null },
+  m6: { offsets: [0, null, 2, 0, 2, null], barreFrom: null },
   add9: { offsets: [0, 2, 4, 1, 0, 0], barreFrom: 0, barreTo: 5 },
-  m7b5: { offsets: [0, -1, 0, 0, -1, -1], barreFrom: null },
+  'm(add9)': { offsets: [0, 2, 4, 0, 0, 0], barreFrom: 0, barreTo: 5 },
+  add11: { offsets: [0, 0, 2, 1, 0, 0], barreFrom: 0, barreTo: 5 },
+  '11': { offsets: [0, 0, 0, 1, 0, 0], barreFrom: 0, barreTo: 5 },
+  m11: { offsets: [0, 0, 0, 0, 0, 0], barreFrom: 0, barreTo: 5 },
+  m9: { offsets: [0, 2, 0, 0, 0, 2], barreFrom: 0, barreTo: 5 },
+  '13': { offsets: [0, null, 0, 1, 2, null], barreFrom: null },
+  maj13: { offsets: [0, null, 1, 1, 2, null], barreFrom: null },
+  m13: { offsets: [0, null, 0, 0, 2, null], barreFrom: null },
+  m7b5: { offsets: [0, null, 0, 0, -1, null], minBase: 1, barreFrom: null },
 };
 
 const A_SHAPES = {
-  '': { offsets: [-1, 0, 2, 2, 2, 0], barreFrom: 1, barreTo: 5 },
-  m: { offsets: [-1, 0, 2, 2, 1, 0], barreFrom: 1, barreTo: 5 },
-  '7': { offsets: [-1, 0, 2, 0, 2, 0], barreFrom: 1, barreTo: 5 },
-  m7: { offsets: [-1, 0, 2, 0, 1, 0], barreFrom: 1, barreTo: 5 },
-  maj7: { offsets: [-1, 0, 2, 1, 2, 0], barreFrom: 1, barreTo: 5 },
-  sus4: { offsets: [-1, 0, 2, 2, 3, 0], barreFrom: 1, barreTo: 5 },
-  sus2: { offsets: [-1, 0, 2, 2, 0, 0], barreFrom: 1, barreTo: 5 },
-  '5': { offsets: [-1, 0, 2, 2, -1, -1], barreFrom: null },
-  dim: { offsets: [-1, 0, 1, 2, 1, -1], barreFrom: null },
-  m7b5: { offsets: [-1, 0, 1, 0, 1, -1], barreFrom: null },
-  '9': { offsets: [-1, 0, -1, 0, 0, 0], barreFrom: null },
-  add9: { offsets: [-1, 0, 2, 4, 2, 0], barreFrom: 1, barreTo: 5 },
+  '': { offsets: [null, 0, 2, 2, 2, 0], barreFrom: 1, barreTo: 5 },
+  m: { offsets: [null, 0, 2, 2, 1, 0], barreFrom: 1, barreTo: 5 },
+  '7': { offsets: [null, 0, 2, 0, 2, 0], barreFrom: 1, barreTo: 5 },
+  m7: { offsets: [null, 0, 2, 0, 1, 0], barreFrom: 1, barreTo: 5 },
+  maj7: { offsets: [null, 0, 2, 1, 2, 0], barreFrom: 1, barreTo: 5 },
+  'm(maj7)': { offsets: [null, 0, 2, 1, 1, 0], barreFrom: 1, barreTo: 5 },
+  sus4: { offsets: [null, 0, 2, 2, 3, 0], barreFrom: 1, barreTo: 5 },
+  sus2: { offsets: [null, 0, 2, 2, 0, 0], barreFrom: 1, barreTo: 5 },
+  '7sus4': { offsets: [null, 0, 2, 0, 3, 0], barreFrom: 1, barreTo: 5 },
+  '5': { offsets: [null, 0, 2, 2, null, null], barreFrom: null },
+  dim: { offsets: [null, 0, 1, 2, 1, null], barreFrom: null },
+  dim7: { offsets: [null, 0, 1, 2, 1, 2], barreFrom: null },
+  aug: { offsets: [null, 0, 3, 2, 2, 1], barreFrom: null },
+  '6': { offsets: [null, 0, 2, 2, 2, 2], barreFrom: 1, barreTo: 5 },
+  m6: { offsets: [null, 0, 2, 2, 1, 2], barreFrom: null },
+  m7b5: { offsets: [null, 0, 1, 0, 1, null], barreFrom: null },
+  add9: { offsets: [null, 0, 2, 4, 2, 0], barreFrom: 1, barreTo: 5 },
+  'm(add9)': { offsets: [null, 0, 2, 4, 1, 0], barreFrom: 1, barreTo: 5 },
+  add11: { offsets: [null, 0, 0, 2, 2, 0], barreFrom: 1, barreTo: 5 },
+  '9': { offsets: [null, 0, -1, 0, 0, 0], minBase: 1, barreFrom: null },
+  maj9: { offsets: [null, 0, -1, 1, 0, null], minBase: 1, barreFrom: null },
+  m9: { offsets: [null, 0, -2, 0, 0, null], minBase: 2, barreFrom: null },
+  '6/9': { offsets: [null, 0, -1, -1, 0, 0], minBase: 1, barreFrom: null },
+  '7#9': { offsets: [null, 0, -1, 0, 1, null], minBase: 1, barreFrom: null },
+  '7b9': { offsets: [null, 0, -1, 0, -1, null], minBase: 1, barreFrom: null },
+  '11': { offsets: [null, 0, 0, 0, 0, 0], barreFrom: 1, barreTo: 5 },
+  m11: { offsets: [null, 0, 0, 0, 1, 0], barreFrom: 1, barreTo: 5 },
+  '13': { offsets: [null, 0, -1, 0, 0, 2], minBase: 1, barreFrom: null },
+  maj13: { offsets: [null, 0, -1, 1, 0, 2], minBase: 1, barreFrom: null },
+  m13: { offsets: [null, 0, -2, 0, 0, 2], minBase: 2, barreFrom: null },
 };
 
 const QUALITY_TR_MAP = {
@@ -462,16 +563,31 @@ const QUALITY_TR_MAP = {
   '7': 'Dominant 7',
   m7: 'Minör 7',
   maj7: 'Majör 7',
+  'm(maj7)': 'Minör Majör 7',
   sus4: 'Sus4',
   sus2: 'Sus2',
+  '7sus4': '7 Sus4',
   '5': 'Power Akor (5)',
   dim: 'Eksik (Dim)',
+  dim7: 'Eksik 7 (Dim7)',
   aug: 'Artık (Aug)',
   '6': 'Majör 6',
   m6: 'Minör 6',
   add9: 'Add9',
+  'm(add9)': 'Minör Add9',
+  add11: 'Add11',
+  '9': 'Dominant 9',
+  maj9: 'Majör 9',
+  m9: 'Minör 9',
+  '6/9': '6/9',
+  '7#9': '7#9 (Hendrix)',
+  '7b9': '7b9',
+  '11': 'Dominant 11',
+  m11: 'Minör 11',
+  '13': 'Dominant 13',
+  maj13: 'Majör 13',
+  m13: 'Minör 13',
   m7b5: 'Yarı Eksik (m7b5)',
-  '9': '9’lu',
 };
 
 export function parseChordSymbol(rawSymbol) {
@@ -486,15 +602,23 @@ export function parseChordSymbol(rawSymbol) {
   let qual = (m[3] || '').trim();
   const bass = m[4] ? m[4][0].toUpperCase() + (m[4][1] || '') : null;
 
-  // Normalize common quality aliases
+  // Normalize common quality aliases while preserving rich extensions (add11, m11, 13, 7#9, etc.)
   if (/^min$/i.test(qual) || qual === '-') qual = 'm';
   else if (/^min7$/i.test(qual) || qual === '-7') qual = 'm7';
+  else if (/^min9$/i.test(qual) || qual === '-9') qual = 'm9';
+  else if (/^min11$/i.test(qual) || qual === '-11') qual = 'm11';
+  else if (/^min13$/i.test(qual) || qual === '-13') qual = 'm13';
+  else if (/^madd9$/i.test(qual)) qual = 'm(add9)';
+  else if (/^mmaj7$/i.test(qual) || /^mM7$/.test(qual)) qual = 'm(maj7)';
   else if (/^M7$/.test(qual) || /^Δ7?$/.test(qual)) qual = 'maj7';
-  else if (/^maj$/i.test(qual)) qual = '';
-  else if (/^m9$/i.test(qual)) qual = 'm7';
-  else if (/^dim7$/i.test(qual) || qual === '°') qual = 'dim';
+  else if (/^M9$/.test(qual) || /^Δ9$/.test(qual)) qual = 'maj9';
+  else if (/^M13$/.test(qual)) qual = 'maj13';
+  else if (/^maj$/i.test(qual) || qual === 'M') qual = '';
+  else if (/^add4$/i.test(qual)) qual = 'add11';
+  else if (qual === '°7') qual = 'dim7';
+  else if (qual === '°') qual = 'dim';
   else if (/^ø/.test(qual)) qual = 'm7b5';
-  else if (qual === 'M') qual = ''; // Handle uppercase "G#M" -> check context below
+  else if (qual === '+') qual = 'aug';
 
   const rootPc = noteNameToPc(root);
   const canonicalRoot = pcToNoteName(rootPc);
@@ -512,16 +636,18 @@ export function parseChordSymbol(rawSymbol) {
 }
 
 function buildMovableVoicing(shape, baseFret, label) {
-  const frets = shape.offsets.map((off) => (off < 0 ? -1 : baseFret + off));
+  const frets = shape.offsets.map((off) => (off === null ? -1 : baseFret + off));
+  if (frets.some((f) => f < -1)) return null;
   const barre =
-    shape.barreFrom !== null && baseFret > 0
+    shape.barreFrom !== null && shape.barreFrom !== undefined && baseFret > 0
       ? { fret: baseFret, from: shape.barreFrom, to: shape.barreTo }
       : null;
   return { label, frets, barre };
 }
 
 /**
- * Returns playable guitar voicings + musical details for ANY chord symbol.
+ * Returns playable guitar voicings + musical details for ANY chord symbol
+ * (covering all 29 qualities from basic triads to add11, m11, 13, 7#9, 6/9, etc.).
  */
 export function getChordVoicings(rawSymbol) {
   const parsed = parseChordSymbol(rawSymbol);
@@ -530,7 +656,7 @@ export function getChordVoicings(rawSymbol) {
   const { root, canonicalRoot, rootPc, quality, bass, bassPc } = parsed;
   const voicings = [];
 
-  // 1. Check exact open voicing DB first (both exact spelling & sharp canonical)
+  // 1. Open / curated voicing DB first
   const dbKeys = [
     `${root}${quality}${bass ? `/${bass}` : ''}`,
     `${canonicalRoot}${quality}${bass ? `/${pcToNoteName(bassPc)}` : ''}`,
@@ -546,39 +672,36 @@ export function getChordVoicings(rawSymbol) {
 
   // 2. Movable E-shape (6th string root) & A-shape (5th string root)
   const qKey = E_SHAPES[quality] || A_SHAPES[quality] ? quality : quality.startsWith('m') ? 'm' : '';
-  const eFret = (rootPc - 4 + 12) % 12; // E=4
-  const aFret = (rootPc - 9 + 12) % 12; // A=9
+  const eRaw = (rootPc - 4 + 12) % 12; // E=4
+  const aRaw = (rootPc - 9 + 12) % 12; // A=9
 
   const movableCandidates = [];
   if (E_SHAPES[qKey]) {
-    const f = eFret === 0 && voicings.length > 0 ? 12 : eFret;
-    if (f > 0 || voicings.length === 0) {
-      movableCandidates.push({
-        fret: f,
-        voicing: buildMovableVoicing(
-          E_SHAPES[qKey],
-          f,
-          f === 0 ? 'Açık (E-Tipi)' : `${f}. Perde Bare (6. Tel Kök)`
-        ),
-      });
-    }
+    const shape = E_SHAPES[qKey];
+    const minB = shape.minBase || 0;
+    let f = eRaw;
+    if (f < minB || (f === 0 && voicings.length > 0)) f += 12;
+    const built = buildMovableVoicing(
+      shape,
+      f,
+      f === 0 ? 'Açık (6. Tel Kök)' : `${f}. Perde (6. Tel Kök)`
+    );
+    if (built) movableCandidates.push({ fret: f, voicing: built });
   }
 
   if (A_SHAPES[qKey]) {
-    const f = aFret === 0 && voicings.length > 0 ? 12 : aFret;
-    if (f > 0 || voicings.length === 0) {
-      movableCandidates.push({
-        fret: f,
-        voicing: buildMovableVoicing(
-          A_SHAPES[qKey],
-          f,
-          f === 0 ? 'Açık (A-Tipi)' : `${f}. Perde Bare (5. Tel Kök)`
-        ),
-      });
-    }
+    const shape = A_SHAPES[qKey];
+    const minB = shape.minBase || 0;
+    let f = aRaw;
+    if (f < minB || (f === 0 && voicings.length > 0)) f += 12;
+    const built = buildMovableVoicing(
+      shape,
+      f,
+      f === 0 ? 'Açık (5. Tel Kök)' : `${f}. Perde (5. Tel Kök)`
+    );
+    if (built) movableCandidates.push({ fret: f, voicing: built });
   }
 
-  // Sort movable voicings by lowest comfortable fret first (e.g. G#m -> 4th fret E-shape, C#m -> 4th fret A-shape!)
   movableCandidates.sort((a, b) => a.fret - b.fret);
 
   for (const cand of movableCandidates) {
@@ -588,28 +711,34 @@ export function getChordVoicings(rawSymbol) {
     }
   }
 
-  // 3. Always offer an easy Power Chord (5) rock voicing if not already a power chord
+  // 3. Offer easy Power Chord (5) alternative for rock/distortion if not already a power chord
   if (qKey !== '5') {
-    const useE = eFret <= aFret || aFret > 9;
-    const pFret = useE ? eFret : aFret;
+    const useE = eRaw <= aRaw || aRaw > 9;
+    const pFret = useE ? eRaw : aRaw;
     const pShape = useE ? E_SHAPES['5'] : A_SHAPES['5'];
     const powerV = buildMovableVoicing(
       pShape,
       pFret,
-      `Power Akor (${root}5 · ${pFret}. Perde)`
+      `Power (${root}5 · ${pFret}. Perde)`
     );
-    if (!voicings.some((v) => v.frets.join(',') === powerV.frets.join(','))) {
+    if (powerV && !voicings.some((v) => v.frets.join(',') === powerV.frets.join(','))) {
       voicings.push(powerV);
     }
   }
 
-  // Compute unique note names from primary voicing
+  // Compute unique note names + intervals relative to root
   const primaryFrets = voicings[0]?.frets || [-1, -1, -1, -1, -1, -1];
   const noteNames = [];
+  const intervalDetails = [];
   primaryFrets.forEach((f, sIdx) => {
     if (f >= 0) {
-      const n = pcToNoteName((STANDARD_OPEN_MIDIS[sIdx] + f) % 12);
-      if (!noteNames.includes(n)) noteNames.push(n);
+      const pc = (STANDARD_OPEN_MIDIS[sIdx] + f) % 12;
+      const n = pcToNoteName(pc);
+      if (!noteNames.includes(n)) {
+        noteNames.push(n);
+        const iv = (pc - rootPc + 12) % 12;
+        intervalDetails.push({ note: n, interval: INTERVAL_LABELS[iv] || String(iv) });
+      }
     }
   });
 
@@ -621,7 +750,76 @@ export function getChordVoicings(rawSymbol) {
     symbol: parsed.original,
     turkishName: `${trRoot} ${trQual}${trBass}`.trim(),
     notes: noteNames,
+    intervals: intervalDetails,
     voicings: voicings.slice(0, 3),
   };
 }
+
+/**
+ * Generates musically accurate chord suggestions ("Bu şarkıya bunlar da yakışır!")
+ * purely from Music Theory based on the song's key & mode — 0 API credits, instant!
+ */
+export function getSuggestedChordsForKey(rootNote, keyText = '', scaleType = '') {
+  const rootPc = noteNameToPc(rootNote || 'E');
+  const n = (semitones) => pcToNoteName((rootPc + semitones) % 12);
+  const isMinor =
+    /minör|minor|\bm\b/i.test(keyText) ||
+    /minor|dorian|blues/i.test(scaleType);
+
+  if (isMinor) {
+    return [
+      {
+        group: 'Sıcak & Zengin Renkler (7’li · add9 · add11)',
+        chords: [
+          { symbol: `${n(0)}m7`, why: 'Ana tonun yumuşak 7’li hali' },
+          { symbol: `${n(0)}m(add9)`, why: 'Duygusal arpej & giriş rengi' },
+          { symbol: `${n(0)}m11`, why: 'Modern indie / geniş tını' },
+          { symbol: `${n(3)}maj7`, why: 'İlgili majörde sıcak parlaklık' },
+          { symbol: `${n(3)}add11`, why: 'Açık & ferah köprü akoru' },
+          { symbol: `${n(5)}m9`, why: 'IV. derecede derin duygusal geçiş' },
+          { symbol: `${n(8)}maj7`, why: 'VI. derecede sinematik hava' },
+          { symbol: `${n(10)}add9`, why: 'VII. derecede modern rock rengi' },
+        ],
+      },
+      {
+        group: 'Güçlü Geçiş & Sürpriz Akorlar',
+        chords: [
+          { symbol: `${n(7)}7`, why: 'Ana tona güçlü çeken Dominant 7' },
+          { symbol: `${n(7)}7sus4`, why: 'Gerilimli nakarat öncesi hazırlık' },
+          { symbol: `${n(2)}m7b5`, why: 'Hüzünlü/dramatik geçiş akoru' },
+          { symbol: `${n(5)}7`, why: 'Dorian/Blues parlak renk değişimi' },
+          { symbol: `${n(0)}m(maj7)`, why: 'Dramatik bitiş / gerilim rengi' },
+        ],
+      },
+    ];
+  }
+
+  // Major key suggestions
+  return [
+    {
+      group: 'Sıcak & Zengin Renkler (maj7 · add9 · add11)',
+      chords: [
+        { symbol: `${n(0)}maj7`, why: 'Ana tonun sıcak caz/pop hali' },
+        { symbol: `${n(0)}add9`, why: 'Parlak akustik/indie ana akor' },
+        { symbol: `${n(0)}add11`, why: 'Açık ve modern geniş tını' },
+        { symbol: `${n(5)}maj7`, why: 'IV. derecede yumuşak nakarat rengi' },
+        { symbol: `${n(5)}add9`, why: 'Ferah köprü geçişi' },
+        { symbol: `${n(9)}m7`, why: 'İlgili minörde akıcı geçiş' },
+        { symbol: `${n(2)}m11`, why: 'II. derecede zengin modern renk' },
+        { symbol: `${n(7)}13`, why: 'V. derecede sofistike çözüm' },
+      ],
+    },
+    {
+      group: 'Duygusal & Sürpriz Geçiş Akorları',
+      chords: [
+        { symbol: `${n(5)}m`, why: 'Minör IV — anında duygusal kırılma!' },
+        { symbol: `${n(10)}`, why: 'bVII — güçlü rock/pop enerji geçişi' },
+        { symbol: `${n(4)}7`, why: 'İlgili minöre çeken ikincil dominant' },
+        { symbol: `${n(7)}7sus4`, why: 'Askıda kalan nakarat hazırlığı' },
+        { symbol: `${n(0)}6/9`, why: 'Sıcak final akoru' },
+      ],
+    },
+  ];
+}
+
 

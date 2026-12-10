@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kozmos-asistan-v14';
+const CACHE_NAME = 'kozmos-asistan-v16';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const APP_SHELL = [
   './js/modules/tuner.js',
   './js/modules/metronome.js',
   './js/modules/musicTheory.js',
+  './js/modules/chordDiagram.js',
   './js/modules/fretboardUI.js',
   './js/modules/repertoireUI.js',
   './js/modules/wakeLock.js',

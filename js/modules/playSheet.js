@@ -1,4 +1,4 @@
-import { getChordVoicings, midiToFreq } from './musicTheory.js';
+import { getChordVoicings, getSuggestedChordsForKey, midiToFreq } from './musicTheory.js';
 import { audioEngine } from './audioEngine.js';
 
 const STANDARD_OPEN_MIDIS = [40, 45, 50, 55, 59, 64];
@@ -207,6 +207,7 @@ export class PlaySheetView {
     const useMonoFont = this.tabFontMode === 'mono' || (this.tabFontMode === 'auto' && hasAsciiTab);
     const strumSteps = parseStrumSteps(song.strummingPattern?.arrows);
     const activePlayBpm = Math.round((song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1));
+    const suggestedGroups = getSuggestedChordsForKey(song.rootNote, song.key, song.scaleType);
 
     const chordsHtml = (song.chordProgression || []).length
       ? song.chordProgression
@@ -284,6 +285,35 @@ export class PlaySheetView {
         `
             : `<div class="chord-sections">${chordsHtml}</div>`
         }
+      </div>
+
+      <div class="card">
+        <div class="card-head wrap">
+          <div>
+            <div class="eyebrow">ARMONİ ÖNERİSİ · ${escapeHtml(song.key)}</div>
+            <h3>Bu Şarkıya Yakışan Ek Akorlar</h3>
+          </div>
+          <span class="tiny-pill">Dokun &amp; Dinle</span>
+        </div>
+        ${suggestedGroups
+          .map(
+            (grp) => `
+          <div class="suggest-group">
+            <div class="sub-label">${escapeHtml(grp.group)}</div>
+            <div class="suggest-chords-grid">
+              ${grp.chords
+                .map(
+                  (c) => `
+                <button type="button" class="suggest-chord-btn" data-chord-diagram="${escapeHtml(c.symbol)}">
+                  <strong>${escapeHtml(c.symbol)}</strong>
+                  <span>${escapeHtml(c.why)}</span>
+                </button>`
+                )
+                .join('')}
+            </div>
+          </div>`
+          )
+          .join('')}
       </div>
 
       <div class="card">
