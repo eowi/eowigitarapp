@@ -417,6 +417,7 @@ export async function fetchWebContextFromWorker(workerUrl, query) {
       return {
         context: String(data.context),
         chordSheet: String(data.chordSheet || ''),
+        songsterr: data.songsterr || null,
         sources: Array.isArray(data.sources) ? data.sources : [],
         engine: data.engine || 'worker',
       };
@@ -473,6 +474,13 @@ Eğer kullanıcı sadece bir tarz veya atmosfer yazdıysa (ör. "90lar sıcak bl
     result._webVerified = true;
     result._webEngine = webData.engine;
     result._autoChordSheet = webData.chordSheet || '';
+    if (webData.songsterr?.bpm && webData.songsterr.bpm >= 40 && webData.songsterr.bpm <= 240) {
+      result.bpm = Math.round(webData.songsterr.bpm);
+      result._bpmSource = 'Songsterr';
+    }
+    if (webData.songsterr?.timeSignature) {
+      result.timeSignature = webData.songsterr.timeSignature;
+    }
     result._webSources = (webData.sources || [])
       .map((s) => {
         try {

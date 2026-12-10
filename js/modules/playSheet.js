@@ -160,6 +160,7 @@ export class PlaySheetView {
     this.isEditingNotes = false;
     this.isEditingChords = false;
     this.isEditingStrum = false;
+    this.isEditingBpm = false;
     this.tabFontSize = 14;
     this.wrapTabs = false;
     this.tabFontMode = 'auto'; // 'auto' | 'sans' | 'mono'
@@ -235,8 +236,24 @@ export class PlaySheetView {
         <div class="meta-badges">
           <span class="badge accent">Ton: ${escapeHtml(song.key)}</span>
           <span class="badge">Akort: ${escapeHtml(song.tuning)}</span>
-          <span class="badge">${song.bpm} BPM · ${escapeHtml(song.timeSignature || '4/4')}</span>
+          <button type="button" class="badge bpm-edit-badge" data-toggle-edit-bpm title="BPM düzenlemek için dokun">
+            ${song.bpm} BPM · ${escapeHtml(song.timeSignature || '4/4')} ✎
+          </button>
         </div>
+
+        ${
+          this.isEditingBpm
+            ? `
+          <div class="bpm-inline-editor">
+            <button type="button" class="as-step-btn" data-song-bpm-delta="-5">-5</button>
+            <button type="button" class="as-step-btn" data-song-bpm-delta="-1">-1</button>
+            <input type="number" min="40" max="240" value="${song.bpm}" class="bpm-num-input" data-song-bpm-input aria-label="Şarkı BPM değeri"/>
+            <button type="button" class="as-step-btn" data-song-bpm-delta="1">+1</button>
+            <button type="button" class="as-step-btn" data-song-bpm-delta="5">+5</button>
+            <button type="button" class="btn-chip is-primary" data-save-song-bpm>Kaydet</button>
+          </div>`
+            : ''
+        }
 
         <div class="quick-link-actions">
           <button type="button" class="pill-action" data-send-bpm>Metronom (${song.bpm})</button>
@@ -663,6 +680,38 @@ export class PlaySheetView {
           this.isEditingChords = true;
         }
         this.render(this.song);
+        return;
+      }
+
+      if (e.target.closest('[data-toggle-edit-bpm]')) {
+        this.isEditingBpm = !this.isEditingBpm;
+        this.render(this.song);
+        return;
+      }
+
+      const bpmDeltaBtn = e.target.closest('[data-song-bpm-delta]');
+      if (bpmDeltaBtn) {
+        const inp = this.container.querySelector('[data-song-bpm-input]');
+        const cur = Number(inp ? inp.value : this.song.bpm) || 100;
+        const next = Math.max(40, Math.min(240, cur + Number(bpmDeltaBtn.dataset.songBpmDelta)));
+        if (inp) inp.value = String(next);
+        this.song.bpm = next;
+        this.callbacks.onBpmChange?.(next);
+        const badge = this.container.querySelector('[data-toggle-edit-bpm]');
+        if (badge) badge.textContent = `${next} BPM · ${this.song.timeSignature || '4/4'} ✎`;
+        return;
+      }
+
+      if (e.target.closest('[data-save-song-bpm]')) {
+        const inp = this.container.querySelector('[data-song-bpm-input]');
+        const next = Math.max(40, Math.min(240, Math.round(Number(inp?.value) || this.song.bpm)));
+        this.song.bpm = next;
+        this.isEditingBpm = false;
+        const wasPlaying = this.strumPlaying;
+        this.stopStrumPreview();
+        this.callbacks.onBpmChange?.(next, true);
+        this.render(this.song);
+        if (wasPlaying) this.startStrumPreview();
         return;
       }
 

@@ -118,6 +118,15 @@ class KozmosApp {
           this._persistCurrentSong(false);
           this.toast('Ritim kalıbı güncellendi.');
         },
+        onBpmChange: (bpm, notify = false) => {
+          this.currentSong.bpm = bpm;
+          this.metronomeView.setBpm(bpm, true);
+          this._renderToneBanner();
+          if (this._isSongInRepertoire(this.currentSong.id)) {
+            this._persistCurrentSong(false);
+          }
+          if (notify) this.toast(`Şarkı temposu ${bpm} BPM olarak güncellendi.`);
+        },
       }
     );
     this.playSheetView.setTabFontSize(this.settings.tabFontSize);
