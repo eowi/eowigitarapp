@@ -6,6 +6,7 @@
   <title>Kozmos Gitar Asistanı · Yamaha Pacifica</title>
   <meta name="description" content="Yamaha Pacifica HSS ve Kozmos dijital amfi için yapay zekâ destekli kişisel elektro gitar asistanı." />
   <meta name="theme-color" content="#0e1014" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Kozmos Asistan" />
@@ -194,11 +195,14 @@
           <p class="tiny-hint">Anahtarın yalnızca bu cihazın yerel deposunda (localStorage) tutulur ve sadece doğrudan Google Gemini API’ye gönderilir.</p>
 
           <label class="field-label" for="setting-model" style="margin-top:12px;">Gemini Modeli</label>
-          <select id="setting-model" class="full-select">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Hızlı &amp; Önerilen)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (Derin Ton Analizi)</option>
-            <option value="gemini-2.0-flash">gemini-2.0-flash (Alternatif)</option>
-          </select>
+          <div class="input-with-btn">
+            <select id="setting-model" class="full-select">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Hızlı &amp; Önerilen)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Yüksek Kalite Flash)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (Otomatik Yönlendirme)</option>
+            </select>
+            <button type="button" class="secondary-btn compact" id="refresh-models-btn" title="API anahtarının desteklediği güncel modelleri getir">Yenile</button>
+          </div>
 
           <div class="dual-btn-row" style="margin-top:12px;">
             <button type="button" class="secondary-btn" id="test-api-btn">Bağlantıyı Test Et</button>

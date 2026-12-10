@@ -11,7 +11,13 @@ import {
   buildBackupPayload,
   parseAndImportBackup,
 } from './modules/storage.js';
-import { generateSongTone, refineToneWithAI, testGeminiConnection } from './modules/geminiService.js';
+import {
+  generateSongTone,
+  refineToneWithAI,
+  testGeminiConnection,
+  listAvailableModels,
+  DEFAULT_GEMINI_MODEL,
+} from './modules/geminiService.js';
 import { KozmosAmpView } from './modules/kozmosUI.js';
 import { PlaySheetView } from './modules/playSheet.js';
 import { TunerView } from './modules/tuner.js';
@@ -386,6 +392,10 @@ class KozmosApp {
           extraContext: extraInput.value.trim(),
         });
 
+        if (result._usedModel && result._usedModel !== this.settings.geminiModel) {
+          this.settings = saveSettings({ geminiModel: result._usedModel });
+        }
+
         this.currentSong = sanitizeSong({
           ...result,
           id: `song-${Date.now()}`,
@@ -470,15 +480,45 @@ class KozmosApp {
       this.toast('Ayarlar cihazına kaydedildi.');
     });
 
+    document.getElementById('refresh-models-btn').addEventListener('click', async () => {
+      const apiKey = document.getElementById('setting-api-key').value.trim();
+      const btn = document.getElementById('refresh-models-btn');
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        const models = await listAvailableModels(apiKey);
+        if (!models.length) {
+          this.toast('Hesabında kullanılabilir metin modeli bulunamadı.', true);
+        } else {
+          this._populateModelSelect(models, document.getElementById('setting-model').value);
+          this.toast(`${models.length} güncel Gemini modeli listelendi.`);
+        }
+      } catch (err) {
+        this.toast(err.message || 'Modeller alınamadı.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Yenile';
+      }
+    });
+
     document.getElementById('test-api-btn').addEventListener('click', async () => {
       const apiKey = document.getElementById('setting-api-key').value.trim();
-      const model = document.getElementById('setting-model').value;
+      const modelSel = document.getElementById('setting-model');
+      const model = modelSel.value;
       const btn = document.getElementById('test-api-btn');
       btn.disabled = true;
       btn.textContent = 'Test Ediliyor...';
       try {
-        await testGeminiConnection({ apiKey, model });
-        this.toast('Gemini API bağlantısı başarılı!');
+        const res = await testGeminiConnection({ apiKey, model });
+        if (res.availableModels?.length) {
+          this._populateModelSelect(res.availableModels, res.switchedModel || model);
+        }
+        if (res.switchedModel) {
+          this.settings = saveSettings({ geminiApiKey: apiKey, geminiModel: res.switchedModel });
+          this.toast(`Bağlantı başarılı! Güncel model seçildi: ${res.switchedModel}`);
+        } else {
+          this.toast('Gemini API bağlantısı başarılı!');
+        }
       } catch (err) {
         this.toast(err.message || 'Bağlantı başarısız.', true);
       } finally {
@@ -533,6 +573,9 @@ class KozmosApp {
         currentSong: this.currentSong,
         feedback: promptText,
       });
+      if (refined._usedModel && refined._usedModel !== this.settings.geminiModel) {
+        this.settings = saveSettings({ geminiModel: refined._usedModel });
+      }
       this.currentSong.kozmos = refined.kozmos;
       if (refined.pacifica) this.currentSong.pacifica = refined.pacifica;
       this._showTweakFeedback(refined.changeSummary);
@@ -573,9 +616,27 @@ class KozmosApp {
     if (el) el.hidden = true;
   }
 
+  _populateModelSelect(models, preferredId) {
+    const sel = document.getElementById('setting-model');
+    if (!sel || !models.length) return;
+    sel.innerHTML = models
+      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)}</option>`)
+      .join('');
+    const hasPref = models.some((m) => m.id === preferredId);
+    sel.value = hasPref ? preferredId : models[0].id;
+  }
+
   _openSettings() {
     document.getElementById('setting-api-key').value = this.settings.geminiApiKey || '';
-    document.getElementById('setting-model').value = this.settings.geminiModel || 'gemini-2.5-flash';
+    const modelSel = document.getElementById('setting-model');
+    const savedModel = this.settings.geminiModel || DEFAULT_GEMINI_MODEL;
+    if (!Array.from(modelSel.options).some((o) => o.value === savedModel)) {
+      const opt = document.createElement('option');
+      opt.value = savedModel;
+      opt.textContent = savedModel;
+      modelSel.prepend(opt);
+    }
+    modelSel.value = savedModel;
     document.getElementById('setting-delay-min').value = this.settings.delayMinMs;
     document.getElementById('setting-delay-max').value = this.settings.delayMaxMs;
     this._openModal('settings-modal');

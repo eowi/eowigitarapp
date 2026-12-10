@@ -1,6 +1,56 @@
 import { normalizeKozmos } from '../data/kozmosSpec.js';
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+export async function listAvailableModels(apiKey) {
+  if (!apiKey || !apiKey.trim()) {
+    throw new Error('Önce bir Gemini API anahtarı gir.');
+  }
+  const url = `${GEMINI_BASE}?key=${encodeURIComponent(apiKey.trim())}`;
+  const res = await fetch(url);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Modeller alınamadı (HTTP ${res.status})`);
+  }
+
+  const rawModels = Array.isArray(data?.models) ? data.models : [];
+  const usable = rawModels
+    .filter((m) => {
+      const id = String(m.name || '').replace(/^models\//, '');
+      const methods = m.supportedGenerationMethods || [];
+      return (
+        id.startsWith('gemini-') &&
+        methods.includes('generateContent') &&
+        !/embedding|imagen|veo|tts|audio|robotics|computer-use|aqa/i.test(id)
+      );
+    })
+    .map((m) => ({
+      id: String(m.name || '').replace(/^models\//, ''),
+      displayName: m.displayName || String(m.name || '').replace(/^models\//, ''),
+    }));
+
+  // Prefer newest flash/pro text models at top
+  usable.sort((a, b) => {
+    const score = (id) => {
+      let s = 0;
+      const ver = id.match(/gemini-(\d+(?:\.\d+)?)/);
+      if (ver) s += parseFloat(ver[1]) * 100;
+      if (id.includes('flash')) s += 20;
+      if (id.includes('lite')) s += 5;
+      if (id.includes('exp') || id.includes('preview')) s -= 8;
+      return s;
+    };
+    return score(b.id) - score(a.id);
+  });
+
+  return usable;
+}
+
+function isModelNotSupportedError(status, message = '') {
+  if (status === 404) return true;
+  return /not found|not supported|deprecated|no longer available|unsupported model/i.test(message);
+}
 
 const SONG_TONE_SCHEMA = {
   type: 'OBJECT',
@@ -175,12 +225,13 @@ Kurallar:
 3. Şarkının gerçek BPM'ine uygun bir delay.time (0-100 arası, 40ms=0, 1000ms=100 doğrusal ölçek) hesapla.
 4. Sadece geçerli JSON döndür.`;
 
-async function callGemini({ apiKey, model, userPrompt, schema }) {
+async function callGemini({ apiKey, model, userPrompt, schema, _retried = false }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Gemini API anahtarı girilmemiş. Sağ üstteki Ayarlar (⚙️) simgesinden anahtarını ekleyebilirsin.');
   }
 
-  const endpoint = `${GEMINI_BASE}/${encodeURIComponent(model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const activeModel = (model || DEFAULT_GEMINI_MODEL).trim();
+  const endpoint = `${GEMINI_BASE}/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
   const body = {
     system_instruction: {
@@ -213,13 +264,35 @@ async function callGemini({ apiKey, model, userPrompt, schema }) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const apiMsg = data?.error?.message || `HTTP ${res.status}`;
+
+    // Auto-discover active model and retry once if model ID is deprecated/unsupported
+    if (!_retried && isModelNotSupportedError(res.status, apiMsg)) {
+      try {
+        const models = await listAvailableModels(apiKey);
+        const fallback = models.find((m) => m.id !== activeModel);
+        if (fallback) {
+          const retryResult = await callGemini({
+            apiKey,
+            model: fallback.id,
+            userPrompt,
+            schema,
+            _retried: true,
+          });
+          retryResult._usedModel = fallback.id;
+          return retryResult;
+        }
+      } catch {
+        // fall through to readable error
+      }
+    }
+
     if (res.status === 400 || res.status === 403) {
       throw new Error(`API anahtarı veya model hatası: ${apiMsg}`);
     }
     if (res.status === 429) {
       throw new Error('Gemini API kota sınırına ulaşıldı. Bir dakika bekleyip tekrar dene.');
     }
-    throw new Error(`Gemini yanıt veremedi: ${apiMsg}`);
+    throw new Error(`Gemini yanıt veremedi (${activeModel}): ${apiMsg}`);
   }
 
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -281,7 +354,8 @@ export async function testGeminiConnection({ apiKey, model }) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Önce bir API anahtarı gir.');
   }
-  const endpoint = `${GEMINI_BASE}/${encodeURIComponent(model || 'gemini-2.5-flash')}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+  const activeModel = (model || DEFAULT_GEMINI_MODEL).trim();
+  const endpoint = `${GEMINI_BASE}/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -292,7 +366,30 @@ export async function testGeminiConnection({ apiKey, model }) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error?.message || `Bağlantı hatası (HTTP ${res.status})`);
+    const msg = data?.error?.message || `Bağlantı hatası (HTTP ${res.status})`;
+    // Try discovering a working model automatically
+    if (isModelNotSupportedError(res.status, msg)) {
+      const models = await listAvailableModels(apiKey);
+      if (models.length > 0) {
+        const best = models[0].id;
+        const retryRes = await fetch(
+          `${GEMINI_BASE}/${encodeURIComponent(best)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: 'Sadece "OK" yaz.' }] }],
+              generationConfig: { maxOutputTokens: 10 },
+            }),
+          }
+        );
+        if (retryRes.ok) {
+          return { ok: true, switchedModel: best, availableModels: models };
+        }
+      }
+    }
+    throw new Error(msg);
   }
-  return true;
+  const availableModels = await listAvailableModels(apiKey).catch(() => []);
+  return { ok: true, switchedModel: null, availableModels };
 }

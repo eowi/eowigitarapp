@@ -9,18 +9,28 @@ const STORAGE_KEYS = {
 
 export const DEFAULT_SETTINGS = {
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.5-flash-lite',
   delayMinMs: 40,
   delayMaxMs: 1000,
   autoWakeLock: true,
   tabFontSize: 14,
 };
 
+const DEPRECATED_MODELS = new Set([
+  'gemini-2.0-flash',
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+]);
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (!merged.geminiModel || DEPRECATED_MODELS.has(merged.geminiModel)) {
+      merged.geminiModel = DEFAULT_SETTINGS.geminiModel;
+    }
+    return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
