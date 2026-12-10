@@ -378,3 +378,250 @@ export function getRelativeScaleInfo(rootNote, scaleId) {
   const relNote = pcToNoteName(relPc);
   return `İlgili ton: ${relNote} ${scale.relativeLabel} (${NOTE_NAMES_TR[relNote] || relNote} ${scale.relativeLabel}) aynı notaları paylaşır.`;
 }
+
+// =========================================================================
+// CHORD VOICING & DIAGRAM GENERATOR (Tappable Chords in Play Sheet)
+// =========================================================================
+
+const STANDARD_OPEN_MIDIS = [40, 45, 50, 55, 59, 64]; // E2 A2 D3 G3 B3 E4
+
+// Open / classic voicings: [6th, 5th, 4th, 3rd, 2nd, 1st] where -1 = muted (X), 0 = open
+const OPEN_VOICING_DB = {
+  C: [{ label: 'Açık Pozisyon', frets: [-1, 3, 2, 0, 1, 0] }],
+  D: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 2] }],
+  E: [{ label: 'Açık Pozisyon', frets: [0, 2, 2, 1, 0, 0] }],
+  F: [{ label: '1. Perde Bare', frets: [1, 3, 3, 2, 1, 1], barre: { fret: 1, from: 0, to: 5 } }, { label: 'Kolay Basım', frets: [-1, -1, 3, 2, 1, 1] }],
+  G: [{ label: 'Açık Pozisyon', frets: [3, 2, 0, 0, 0, 3] }, { label: 'Rock Pozisyonu', frets: [3, 2, 0, 0, 3, 3] }],
+  A: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 2, 2, 0] }],
+  Am: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 2, 1, 0] }],
+  Dm: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 1] }],
+  Em: [{ label: 'Açık Pozisyon', frets: [0, 2, 2, 0, 0, 0] }],
+  A7: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 0, 2, 0] }],
+  B7: [{ label: 'Açık Pozisyon', frets: [-1, 2, 1, 2, 0, 2] }],
+  C7: [{ label: 'Açık Pozisyon', frets: [-1, 3, 2, 3, 1, 0] }],
+  D7: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 1, 2] }],
+  E7: [{ label: 'Açık Pozisyon', frets: [0, 2, 0, 1, 0, 0] }],
+  G7: [{ label: 'Açık Pozisyon', frets: [3, 2, 0, 0, 0, 1] }],
+  Am7: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 0, 1, 0] }],
+  Dm7: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 1, 1] }],
+  Em7: [{ label: 'Açık Pozisyon', frets: [0, 2, 0, 0, 0, 0] }, { label: 'Dolgun Em7', frets: [0, 2, 2, 0, 3, 0] }],
+  Cmaj7: [{ label: 'Açık Pozisyon', frets: [-1, 3, 2, 0, 0, 0] }],
+  Dmaj7: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 2, 2] }],
+  Fmaj7: [{ label: 'Açık Pozisyon', frets: [-1, -1, 3, 2, 1, 0] }],
+  Gmaj7: [{ label: 'Açık Pozisyon', frets: [3, 2, 0, 0, 0, 2] }],
+  Amaj7: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 1, 2, 0] }],
+  Cadd9: [{ label: 'Açık Pozisyon', frets: [-1, 3, 2, 0, 3, 3] }],
+  Dsus2: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 0] }],
+  Dsus4: [{ label: 'Açık Pozisyon', frets: [-1, -1, 0, 2, 3, 3] }],
+  Asus2: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 2, 0, 0] }],
+  Asus4: [{ label: 'Açık Pozisyon', frets: [-1, 0, 2, 2, 3, 0] }],
+  Esus4: [{ label: 'Açık Pozisyon', frets: [0, 2, 2, 2, 0, 0] }],
+  'D/F#': [{ label: 'Başparmak / F# Bas', frets: [2, -1, 0, 2, 3, 2] }],
+  'C/G': [{ label: 'G Bas', frets: [3, 3, 2, 0, 1, 0] }],
+  'G/B': [{ label: 'B Bas', frets: [-1, 2, 0, 0, 3, 3] }],
+  'Am/G': [{ label: 'G Bas', frets: [3, 0, 2, 2, 1, 0] }],
+  'Em/G': [{ label: 'G Bas', frets: [3, 2, 2, 0, 0, 0] }],
+};
+
+// Movable E-shape (6th string root = E, pc 4) & A-shape (5th string root = A, pc 9) templates
+const E_SHAPES = {
+  '': { offsets: [0, 2, 2, 1, 0, 0], barreFrom: 0, barreTo: 5 },
+  m: { offsets: [0, 2, 2, 0, 0, 0], barreFrom: 0, barreTo: 5 },
+  '7': { offsets: [0, 2, 0, 1, 0, 0], barreFrom: 0, barreTo: 5 },
+  m7: { offsets: [0, 2, 0, 0, 0, 0], barreFrom: 0, barreTo: 5 },
+  maj7: { offsets: [0, -1, 1, 1, 0, -1], barreFrom: null },
+  sus4: { offsets: [0, 2, 2, 2, 0, 0], barreFrom: 0, barreTo: 5 },
+  sus2: { offsets: [0, 2, 4, 4, 0, 0], barreFrom: 0, barreTo: 5 },
+  '5': { offsets: [0, 2, 2, -1, -1, -1], barreFrom: null },
+  dim: { offsets: [0, 1, 2, 0, -1, -1], barreFrom: null },
+  aug: { offsets: [0, 3, 2, 1, 1, -1], barreFrom: null },
+  '6': { offsets: [0, -1, 2, 1, 2, -1], barreFrom: null },
+  m6: { offsets: [0, -1, 2, 0, 2, -1], barreFrom: null },
+  add9: { offsets: [0, 2, 4, 1, 0, 0], barreFrom: 0, barreTo: 5 },
+  m7b5: { offsets: [0, -1, 0, 0, -1, -1], barreFrom: null },
+};
+
+const A_SHAPES = {
+  '': { offsets: [-1, 0, 2, 2, 2, 0], barreFrom: 1, barreTo: 5 },
+  m: { offsets: [-1, 0, 2, 2, 1, 0], barreFrom: 1, barreTo: 5 },
+  '7': { offsets: [-1, 0, 2, 0, 2, 0], barreFrom: 1, barreTo: 5 },
+  m7: { offsets: [-1, 0, 2, 0, 1, 0], barreFrom: 1, barreTo: 5 },
+  maj7: { offsets: [-1, 0, 2, 1, 2, 0], barreFrom: 1, barreTo: 5 },
+  sus4: { offsets: [-1, 0, 2, 2, 3, 0], barreFrom: 1, barreTo: 5 },
+  sus2: { offsets: [-1, 0, 2, 2, 0, 0], barreFrom: 1, barreTo: 5 },
+  '5': { offsets: [-1, 0, 2, 2, -1, -1], barreFrom: null },
+  dim: { offsets: [-1, 0, 1, 2, 1, -1], barreFrom: null },
+  m7b5: { offsets: [-1, 0, 1, 0, 1, -1], barreFrom: null },
+  '9': { offsets: [-1, 0, -1, 0, 0, 0], barreFrom: null },
+  add9: { offsets: [-1, 0, 2, 4, 2, 0], barreFrom: 1, barreTo: 5 },
+};
+
+const QUALITY_TR_MAP = {
+  '': 'Majör',
+  m: 'Minör',
+  '7': 'Dominant 7',
+  m7: 'Minör 7',
+  maj7: 'Majör 7',
+  sus4: 'Sus4',
+  sus2: 'Sus2',
+  '5': 'Power Akor (5)',
+  dim: 'Eksik (Dim)',
+  aug: 'Artık (Aug)',
+  '6': 'Majör 6',
+  m6: 'Minör 6',
+  add9: 'Add9',
+  m7b5: 'Yarı Eksik (m7b5)',
+  '9': '9’lu',
+};
+
+export function parseChordSymbol(rawSymbol) {
+  const cleaned = String(rawSymbol || '')
+    .trim()
+    .replace(/♭/g, 'b')
+    .replace(/♯/g, '#');
+  const m = cleaned.match(/^([A-Ga-g])([#b]?)(.*?)(?:\/([A-Ga-g][#b]?))?$/);
+  if (!m) return null;
+
+  const root = m[1].toUpperCase() + (m[2] || '');
+  let qual = (m[3] || '').trim();
+  const bass = m[4] ? m[4][0].toUpperCase() + (m[4][1] || '') : null;
+
+  // Normalize common quality aliases
+  if (/^min$/i.test(qual) || qual === '-') qual = 'm';
+  else if (/^min7$/i.test(qual) || qual === '-7') qual = 'm7';
+  else if (/^M7$/.test(qual) || /^Δ7?$/.test(qual)) qual = 'maj7';
+  else if (/^maj$/i.test(qual)) qual = '';
+  else if (/^m9$/i.test(qual)) qual = 'm7';
+  else if (/^dim7$/i.test(qual) || qual === '°') qual = 'dim';
+  else if (/^ø/.test(qual)) qual = 'm7b5';
+  else if (qual === 'M') qual = ''; // Handle uppercase "G#M" -> check context below
+
+  const rootPc = noteNameToPc(root);
+  const canonicalRoot = pcToNoteName(rootPc);
+  const bassPc = bass ? noteNameToPc(bass) : null;
+
+  return {
+    original: cleaned,
+    root,
+    canonicalRoot,
+    rootPc,
+    quality: qual,
+    bass,
+    bassPc,
+  };
+}
+
+function buildMovableVoicing(shape, baseFret, label) {
+  const frets = shape.offsets.map((off) => (off < 0 ? -1 : baseFret + off));
+  const barre =
+    shape.barreFrom !== null && baseFret > 0
+      ? { fret: baseFret, from: shape.barreFrom, to: shape.barreTo }
+      : null;
+  return { label, frets, barre };
+}
+
+/**
+ * Returns playable guitar voicings + musical details for ANY chord symbol.
+ */
+export function getChordVoicings(rawSymbol) {
+  const parsed = parseChordSymbol(rawSymbol);
+  if (!parsed) return null;
+
+  const { root, canonicalRoot, rootPc, quality, bass, bassPc } = parsed;
+  const voicings = [];
+
+  // 1. Check exact open voicing DB first (both exact spelling & sharp canonical)
+  const dbKeys = [
+    `${root}${quality}${bass ? `/${bass}` : ''}`,
+    `${canonicalRoot}${quality}${bass ? `/${pcToNoteName(bassPc)}` : ''}`,
+  ];
+  for (const key of dbKeys) {
+    if (OPEN_VOICING_DB[key]) {
+      for (const v of OPEN_VOICING_DB[key]) {
+        voicings.push({ ...v, frets: [...v.frets] });
+      }
+      break;
+    }
+  }
+
+  // 2. Movable E-shape (6th string root) & A-shape (5th string root)
+  const qKey = E_SHAPES[quality] || A_SHAPES[quality] ? quality : quality.startsWith('m') ? 'm' : '';
+  const eFret = (rootPc - 4 + 12) % 12; // E=4
+  const aFret = (rootPc - 9 + 12) % 12; // A=9
+
+  const movableCandidates = [];
+  if (E_SHAPES[qKey]) {
+    const f = eFret === 0 && voicings.length > 0 ? 12 : eFret;
+    if (f > 0 || voicings.length === 0) {
+      movableCandidates.push({
+        fret: f,
+        voicing: buildMovableVoicing(
+          E_SHAPES[qKey],
+          f,
+          f === 0 ? 'Açık (E-Tipi)' : `${f}. Perde Bare (6. Tel Kök)`
+        ),
+      });
+    }
+  }
+
+  if (A_SHAPES[qKey]) {
+    const f = aFret === 0 && voicings.length > 0 ? 12 : aFret;
+    if (f > 0 || voicings.length === 0) {
+      movableCandidates.push({
+        fret: f,
+        voicing: buildMovableVoicing(
+          A_SHAPES[qKey],
+          f,
+          f === 0 ? 'Açık (A-Tipi)' : `${f}. Perde Bare (5. Tel Kök)`
+        ),
+      });
+    }
+  }
+
+  // Sort movable voicings by lowest comfortable fret first (e.g. G#m -> 4th fret E-shape, C#m -> 4th fret A-shape!)
+  movableCandidates.sort((a, b) => a.fret - b.fret);
+
+  for (const cand of movableCandidates) {
+    const sig = cand.voicing.frets.join(',');
+    if (!voicings.some((v) => v.frets.join(',') === sig)) {
+      voicings.push(cand.voicing);
+    }
+  }
+
+  // 3. Always offer an easy Power Chord (5) rock voicing if not already a power chord
+  if (qKey !== '5') {
+    const useE = eFret <= aFret || aFret > 9;
+    const pFret = useE ? eFret : aFret;
+    const pShape = useE ? E_SHAPES['5'] : A_SHAPES['5'];
+    const powerV = buildMovableVoicing(
+      pShape,
+      pFret,
+      `Power Akor (${root}5 · ${pFret}. Perde)`
+    );
+    if (!voicings.some((v) => v.frets.join(',') === powerV.frets.join(','))) {
+      voicings.push(powerV);
+    }
+  }
+
+  // Compute unique note names from primary voicing
+  const primaryFrets = voicings[0]?.frets || [-1, -1, -1, -1, -1, -1];
+  const noteNames = [];
+  primaryFrets.forEach((f, sIdx) => {
+    if (f >= 0) {
+      const n = pcToNoteName((STANDARD_OPEN_MIDIS[sIdx] + f) % 12);
+      if (!noteNames.includes(n)) noteNames.push(n);
+    }
+  });
+
+  const trRoot = NOTE_NAMES_TR[root] || NOTE_NAMES_TR[canonicalRoot] || root;
+  const trQual = QUALITY_TR_MAP[qKey] || quality;
+  const trBass = bass ? ` (${NOTE_NAMES_TR[bass] || bass} Bas)` : '';
+
+  return {
+    symbol: parsed.original,
+    turkishName: `${trRoot} ${trQual}${trBass}`.trim(),
+    notes: noteNames,
+    voicings: voicings.slice(0, 3),
+  };
+}
+

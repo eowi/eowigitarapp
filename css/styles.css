@@ -480,6 +480,12 @@ button {
   color: #f4dfb7;
 }
 
+.badge.verified {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.42);
+  color: #86efac;
+}
+
 .pill-action {
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
@@ -1221,6 +1227,53 @@ button {
   font-size: 15px;
   font-weight: 800;
   color: #f8fafc;
+}
+
+.chord-chip.is-tappable {
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.chord-chip.is-tappable:active,
+.chord-chip.is-tappable:hover {
+  border-color: var(--brass);
+  background: var(--brass-soft);
+  color: #fef3c7;
+  transform: translateY(-1px);
+}
+
+.chord-modal-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.chord-diagram-stage {
+  background: linear-gradient(180deg, #1b1f29, #12151d);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+}
+
+.chord-diagram-svg {
+  width: 100%;
+  max-width: 245px;
+  height: auto;
+  display: block;
+}
+
+.chord-modal-notes {
+  text-align: center;
+  margin-top: 10px;
+  font-size: 13.5px;
+}
+
+.chord-modal-notes strong {
+  color: var(--brass);
+  margin-left: 4px;
 }
 
 .strum-box {

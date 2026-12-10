@@ -219,13 +219,23 @@ Kullanıcının ekipmanı sabittir:
   - Reverb: Plate, Room, Spring + level, tone, time (0-100). reverbLev ile reverb.level tutarlı olsun.
   - Delay: level, feedback, time (0-100, yaklaşık 40ms-1000ms). delayLev ile delay.level tutarlı olsun.
 
-Kurallar:
-1. Yerli rock/Anadolu rock/indie (Duman, Mor ve Ötesi, Manga, Kurban, Yavuz Çetin, Şebnem Ferah, Teoman, Adamlar, Pinhani, Erkin Koray, Barış Manço vb.) ve yabancı şarkıların gerçek ton karakterini ve armonisini doğru analiz et.
-2. EQ ayarlarında aşırı uç değerlerden kaçın (-6 ile +6 arası müzikal değerler tercih et, sadece gerçekten gerekiyorsa uçlara git).
-3. Şarkının gerçek BPM'ine uygun bir delay.time (0-100 arası, 40ms=0, 1000ms=100 doğrusal ölçek) hesapla.
-4. Sadece geçerli JSON döndür.`;
+Kritik Kurallar:
+1. DOĞRULUK EN ÖNCELİKLİDİR: Şarkının gerçek orijinal tonunu (key), BPM'ini, akort düzenini ve kıta/nakarat akor yürüyüşünü ASLA uydurma. Google Search aracını kullanarak şarkının gerçek akorlarını (ör. AkorClub, Ultimate Guitar, Repertuarım, Tunebat, SongBPM) doğrula.
+2. Akorları standart uluslararası sembollerle yaz (küçük 'm' minör için: G#m, C#m, D#m, F#m, Am, Em, B7, Cadd9 — kesinlikle 'G#M' gibi belirsiz büyük M kullanma).
+3. Orijinal kaydın gerçek tonundaki akorları ver; eğer gitaristler arasında popüler bir kapolu kolay çalım varsa bunu playTips içinde belirt.
+4. EQ ayarlarında aşırı uç değerlerden kaçın (-6 ile +6 arası müzikal değerler tercih et).
+5. Şarkının gerçek BPM'ine uygun bir delay.time (0-100 arası, 40ms=0, 1000ms=100 doğrusal ölçek) hesapla.
+6. Sadece geçerli JSON döndür.`;
 
-async function callGemini({ apiKey, model, userPrompt, schema, _retried = false }) {
+async function callGemini({
+  apiKey,
+  model,
+  userPrompt,
+  schema,
+  useSearch = false,
+  _retriedModel = false,
+  _retriedSearchMode = false,
+}) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Gemini API anahtarı girilmemiş. Sağ üstteki Ayarlar (⚙️) simgesinden anahtarını ekleyebilirsin.');
   }
@@ -244,11 +254,19 @@ async function callGemini({ apiKey, model, userPrompt, schema, _retried = false 
       },
     ],
     generationConfig: {
-      temperature: 0.45,
-      responseMimeType: 'application/json',
-      responseSchema: schema,
+      temperature: useSearch ? 0.2 : 0.4,
     },
   };
+
+  if (useSearch) {
+    body.tools = [{ google_search: {} }];
+  }
+
+  // Attach strict JSON schema unless falling back to prompt-only JSON with search
+  if (!_retriedSearchMode) {
+    body.generationConfig.responseMimeType = 'application/json';
+    body.generationConfig.responseSchema = schema;
+  }
 
   let res;
   try {
@@ -265,8 +283,35 @@ async function callGemini({ apiKey, model, userPrompt, schema, _retried = false 
   if (!res.ok) {
     const apiMsg = data?.error?.message || `HTTP ${res.status}`;
 
+    // If model doesn't support google_search + responseMimeType together, retry once with search + JSON prompt
+    if (useSearch && !_retriedSearchMode && res.status === 400 && /tool|mime|schema|search|grounding/i.test(apiMsg)) {
+      const jsonPrompt = `${userPrompt}\n\nYanıtını SADECE ham JSON nesnesi olarak döndür (markdown kod bloğu veya ekstra açıklama ekleme). Gerekli alanlar: songTitle, artist, key, rootNote, scaleType, tuning, tuningId, bpm, timeSignature, toneSummary, kozmos, pacifica, chordProgression, strummingPattern, playTips.`;
+      try {
+        return await callGemini({
+          apiKey,
+          model: activeModel,
+          userPrompt: jsonPrompt,
+          schema,
+          useSearch: true,
+          _retriedModel,
+          _retriedSearchMode: true,
+        });
+      } catch {
+        // If search tool itself is disabled on this key, fall back to schema-only call
+        return callGemini({
+          apiKey,
+          model: activeModel,
+          userPrompt,
+          schema,
+          useSearch: false,
+          _retriedModel,
+          _retriedSearchMode: false,
+        });
+      }
+    }
+
     // Auto-discover active model and retry once if model ID is deprecated/unsupported
-    if (!_retried && isModelNotSupportedError(res.status, apiMsg)) {
+    if (!_retriedModel && isModelNotSupportedError(res.status, apiMsg)) {
       try {
         const models = await listAvailableModels(apiKey);
         const fallback = models.find((m) => m.id !== activeModel);
@@ -276,7 +321,9 @@ async function callGemini({ apiKey, model, userPrompt, schema, _retried = false 
             model: fallback.id,
             userPrompt,
             schema,
-            _retried: true,
+            useSearch,
+            _retriedModel: true,
+            _retriedSearchMode,
           });
           retryResult._usedModel = fallback.id;
           return retryResult;
@@ -295,22 +342,32 @@ async function callGemini({ apiKey, model, userPrompt, schema, _retried = false 
     throw new Error(`Gemini yanıt veremedi (${activeModel}): ${apiMsg}`);
   }
 
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.map((p) => p.text || '').join('\n').trim();
   if (!text) {
     throw new Error('Gemini boş bir yanıt döndürdü. Lütfen tekrar dene.');
   }
 
+  let parsed;
   try {
-    return JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch {
-    const match = text.match(/\{[\s\S]*\}/);
-    if (match) return JSON.parse(match[0]);
-    throw new Error('Gemini yanıtı JSON olarak çözümlenemedi.');
+    const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) parsed = JSON.parse(match[0]);
+    else throw new Error('Gemini yanıtı JSON olarak çözümlenemedi.');
   }
+
+  const groundingChunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+  if (groundingChunks.length > 0) {
+    parsed._webVerified = true;
+  }
+  return parsed;
 }
 
 export async function generateSongTone({ apiKey, model, query, extraContext = '' }) {
-  const prompt = `Şu şarkı/sanatçı için Kozmos amfi tonu, Yamaha Pacifica HSS ayarları ve çalım rehberi oluştur:
+  const prompt = `Önce Google Search ile şu şarkının GERÇEK orijinal tonunu (key), BPM'ini, akort düzenini ve kıta/nakarat akor yürüyüşünü (ör. AkorClub, Ultimate Guitar, Repertuarım, Tunebat gibi kaynaklardan) ara ve doğrula; ardından Kozmos amfi tonu, Yamaha Pacifica HSS ayarları ve çalım rehberi oluştur:
+
 İstek: "${query}"
 ${extraContext ? `Ek kullanıcı notu: "${extraContext}"` : ''}
 
@@ -321,6 +378,7 @@ Eğer kullanıcı sadece bir tarz veya atmosfer yazdıysa (ör. "90lar sıcak bl
     model,
     userPrompt: prompt,
     schema: SONG_TONE_SCHEMA,
+    useSearch: true,
   });
 
   result.kozmos = normalizeKozmos(result.kozmos);

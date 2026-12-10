@@ -1,4 +1,6 @@
 import { QUICK_TWEAKS, applyLocalToneTweak, createDefaultKozmos, knobPercentToClock } from './data/kozmosSpec.js';
+import { getChordVoicings, midiToFreq, pcToNoteName } from './modules/musicTheory.js';
+import { audioEngine } from './modules/audioEngine.js';
 import {
   loadSettings,
   saveSettings,
@@ -94,6 +96,9 @@ class KozmosApp {
         onOpenTuner: (tuningId) => {
           this.tunerView.setTuning(tuningId || 'standard');
           this.switchTab('tools', 'tuner');
+        },
+        onOpenChordDiagram: (symbol) => {
+          this._openChordDiagramModal(symbol);
         },
         onFontSizeChange: (size) => {
           this.settings = saveSettings({ tabFontSize: size });
@@ -262,6 +267,7 @@ class KozmosApp {
         <span class="badge accent">${escapeHtml(s.key)}</span>
         <span class="badge">${s.bpm} BPM</span>
         <span class="badge">${escapeHtml(s.kozmos.ampMode)} · Gain %${s.kozmos.gain}</span>
+        ${s._webVerified ? `<span class="badge verified">Web Doğrulamalı</span>` : ''}
       </div>
       ${s.toneSummary ? `<p class="body-note" style="margin-top:8px;">${escapeHtml(s.toneSummary)}</p>` : ''}
     `;
@@ -402,10 +408,12 @@ class KozmosApp {
           progressStatus: 'new',
           cleanSpeedPct: 75,
         });
+        this.currentSong._webVerified = Boolean(result._webVerified);
         this.metronomeView.setBpm(this.currentSong.bpm, true);
         this._hideTweakFeedback();
         this._syncAllViews();
-        this.toast(`"${this.currentSong.songTitle}" için Kozmos tonu hazır! Beğendiysen Kaydet’e dokun.`);
+        const verifyNote = result._webVerified ? ' (Google aramasıyla doğrulandı)' : '';
+        this.toast(`"${this.currentSong.songTitle}" hazır${verifyNote}! Beğendiysen Kaydet’e dokun.`);
       } catch (err) {
         this.toast(err.message || 'Ton üretilirken bir hata oluştu.', true);
       } finally {
@@ -535,6 +543,30 @@ class KozmosApp {
       this._closeModal('paste-import-modal');
     });
 
+    // Chord Diagram Modal interactions
+    document.getElementById('chord-diagram-body').addEventListener('click', (e) => {
+      if (!this._activeChordData) return;
+      const posBtn = e.target.closest('[data-chord-pos-idx]');
+      if (posBtn) {
+        this._activeChordIdx = Number(posBtn.dataset.chordPosIdx) || 0;
+        this._renderChordDiagramBody();
+        this._strumActiveChordVoicing();
+        return;
+      }
+      if (e.target.closest('[data-chord-modal-strum]')) {
+        this._strumActiveChordVoicing();
+        return;
+      }
+      if (e.target.closest('[data-chord-modal-fretboard]')) {
+        const v = this._activeChordData.voicings[this._activeChordIdx];
+        if (v) {
+          this.fretboardView.openChordShape(v.frets);
+          this._closeModal('chord-diagram-modal');
+          this.switchTab('fretboard');
+        }
+      }
+    });
+
     // Close modals on backdrop or X click
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
@@ -640,6 +672,154 @@ class KozmosApp {
     document.getElementById('setting-delay-min').value = this.settings.delayMinMs;
     document.getElementById('setting-delay-max').value = this.settings.delayMaxMs;
     this._openModal('settings-modal');
+  }
+
+  _openChordDiagramModal(symbol) {
+    const data = getChordVoicings(symbol);
+    if (!data || !data.voicings.length) {
+      this.toast(`"${symbol}" akoru için basım diyagramı oluşturulamadı.`, true);
+      return;
+    }
+    this._activeChordData = data;
+    this._activeChordIdx = 0;
+    const titleEl = document.getElementById('chord-modal-title');
+    if (titleEl) titleEl.textContent = `${data.symbol} · ${data.turkishName}`;
+    this._renderChordDiagramBody();
+    this._openModal('chord-diagram-modal');
+    this._strumActiveChordVoicing();
+  }
+
+  _strumActiveChordVoicing() {
+    const v = this._activeChordData?.voicings?.[this._activeChordIdx];
+    if (!v) return;
+    const openMidis = [40, 45, 50, 55, 59, 64];
+    const freqs = [];
+    v.frets.forEach((f, sIdx) => {
+      if (f >= 0) freqs.push(midiToFreq(openMidis[sIdx] + f));
+    });
+    audioEngine.strumChord(freqs, 0.045);
+  }
+
+  _renderChordDiagramBody() {
+    const body = document.getElementById('chord-diagram-body');
+    const data = this._activeChordData;
+    if (!body || !data) return;
+
+    const voicing = data.voicings[this._activeChordIdx] || data.voicings[0];
+    const svg = this._buildChordDiagramSvg(voicing);
+
+    body.innerHTML = `
+      <div class="chord-modal-pills">
+        ${data.voicings
+          .map(
+            (v, idx) => `
+          <button type="button" class="mini-chip ${idx === this._activeChordIdx ? 'is-active' : ''}" data-chord-pos-idx="${idx}">
+            ${escapeHtml(v.label)}
+          </button>`
+          )
+          .join('')}
+      </div>
+
+      <div class="chord-diagram-stage">
+        ${svg}
+      </div>
+
+      <div class="chord-modal-notes">
+        <span class="muted">Notalar:</span>
+        <strong>${data.notes.join(' · ')}</strong>
+      </div>
+
+      <div class="dual-btn-row" style="margin-top:12px;">
+        <button type="button" class="primary-btn" data-chord-modal-strum>Sesi Dinle</button>
+        <button type="button" class="secondary-btn" data-chord-modal-fretboard>Klavyede İncele</button>
+      </div>
+    `;
+  }
+
+  _buildChordDiagramSvg(voicing) {
+    const frets = voicing.frets; // [E6, A5, D4, G3, B2, e1]
+    const openMidis = [40, 45, 50, 55, 59, 64];
+    const stringLabels = ['E', 'A', 'D', 'G', 'B', 'e'];
+    const fretted = frets.filter((f) => f > 0);
+    const minFret = fretted.length ? Math.min(...fretted) : 1;
+    const maxFret = fretted.length ? Math.max(...fretted) : 4;
+    const baseFret = maxFret <= 4 ? 1 : minFret;
+    const isNut = baseFret === 1;
+
+    const leftX = 48;
+    const topY = 34;
+    const strGap = 32;
+    const fretGap = 36;
+    const numFrets = 5;
+    const gridW = strGap * 5;
+    const gridH = fretGap * numFrets;
+
+    let lines = '';
+    // Horizontal fret lines
+    for (let r = 0; r <= numFrets; r++) {
+      const y = topY + r * fretGap;
+      const strokeW = r === 0 && isNut ? 6 : 1.5;
+      const strokeC = r === 0 && isNut ? '#e7d7b8' : '#4a5263';
+      lines += `<line x1="${leftX}" y1="${y}" x2="${leftX + gridW}" y2="${y}" stroke="${strokeC}" stroke-width="${strokeW}" stroke-linecap="round"/>`;
+    }
+
+    // Vertical string lines (thick low E to thin high e)
+    for (let s = 0; s < 6; s++) {
+      const x = leftX + s * strGap;
+      const sw = 2.6 - s * 0.28;
+      lines += `<line x1="${x}" y1="${topY}" x2="${x}" y2="${topY + gridH}" stroke="#9ca3af" stroke-width="${sw.toFixed(2)}"/>`;
+      lines += `<text x="${x}" y="${topY + gridH + 22}" text-anchor="middle" fill="#9aa4b6" font-size="12" font-weight="700">${stringLabels[s]}</text>`;
+    }
+
+    // Base fret label if moved up neck
+    let baseLabel = '';
+    if (!isNut) {
+      baseLabel = `<text x="${leftX - 14}" y="${topY + fretGap * 0.62}" text-anchor="end" fill="#d9b87a" font-size="13" font-weight="800">${baseFret}p</text>`;
+    }
+
+    // Optional barre bar
+    let barreSvg = '';
+    if (voicing.barre && voicing.barre.fret >= baseFret && voicing.barre.fret < baseFret + numFrets) {
+      const row = voicing.barre.fret - baseFret;
+      const cy = topY + row * fretGap + fretGap * 0.5;
+      const x1 = leftX + voicing.barre.from * strGap;
+      const x2 = leftX + voicing.barre.to * strGap;
+      barreSvg = `<line x1="${x1}" y1="${cy}" x2="${x2}" y2="${cy}" stroke="#22c55e" stroke-width="18" stroke-linecap="round" opacity="0.45"/>`;
+    }
+
+    // Open / muted top indicators + finger dots
+    let markers = '';
+    for (let s = 0; s < 6; s++) {
+      const f = frets[s];
+      const x = leftX + s * strGap;
+      if (f < 0) {
+        markers += `<text x="${x}" y="${topY - 12}" text-anchor="middle" fill="#f87171" font-size="15" font-weight="800">×</text>`;
+      } else if (f === 0) {
+        markers += `<circle cx="${x}" cy="${topY - 17}" r="6" fill="none" stroke="#22c55e" stroke-width="2.2"/>`;
+      } else {
+        const row = f - baseFret;
+        if (row >= 0 && row < numFrets) {
+          const cy = topY + row * fretGap + fretGap * 0.5;
+          const noteName = pcToNoteName((openMidis[s] + f) % 12);
+          const isBass = frets.findIndex((val) => val >= 0) === s;
+          const fill = isBass ? '#f59e0b' : '#22c55e';
+          const textColor = isBass ? '#1a1203' : '#05200e';
+          markers += `
+            <circle cx="${x}" cy="${cy}" r="11.5" fill="${fill}" stroke="#0d0f13" stroke-width="1.5"/>
+            <text x="${x}" y="${cy + 3.8}" text-anchor="middle" fill="${textColor}" font-size="9.5" font-weight="800">${noteName}</text>
+          `;
+        }
+      }
+    }
+
+    return `
+      <svg viewBox="0 0 250 250" class="chord-diagram-svg" role="img" aria-label="${escapeHtml(voicing.label)}">
+        ${lines}
+        ${baseLabel}
+        ${barreSvg}
+        ${markers}
+      </svg>
+    `;
   }
 
   _openModal(id) {

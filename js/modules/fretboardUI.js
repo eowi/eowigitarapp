@@ -59,6 +59,13 @@ export class FretboardHubView {
     this.render();
   }
 
+  openChordShape(frets) {
+    this.mode = 'chord';
+    this.tuningId = 'standard';
+    this.chordFrets = frets.map((f) => (f < 0 ? null : f));
+    this.render();
+  }
+
   getTuning() {
     return TUNING_PRESETS.find((t) => t.id === this.tuningId) || TUNING_PRESETS[0];
   }

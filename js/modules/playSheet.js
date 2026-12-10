@@ -54,7 +54,10 @@ export class PlaySheetView {
             <span class="chord-sec-name">${escapeHtml(grp.section)}</span>
             <div class="chord-chips">
               ${(grp.chords || [])
-                .map((c) => `<span class="chord-chip">${escapeHtml(c)}</span>`)
+                .map(
+                  (c) =>
+                    `<button type="button" class="chord-chip is-tappable" data-chord-diagram="${escapeHtml(c)}" title="${escapeHtml(c)} nasıl çalınır?">${escapeHtml(c)}</button>`
+                )
                 .join('')}
             </div>
           </div>`
@@ -82,8 +85,9 @@ export class PlaySheetView {
       </div>
 
       <div class="card">
-        <div class="card-head">
+        <div class="card-head wrap">
           <h3>Akor Yürüyüşü</h3>
+          <span class="tiny-pill">Basım için akora dokun</span>
         </div>
         <div class="chord-sections">${chordsHtml}</div>
       </div>
@@ -266,6 +270,12 @@ export class PlaySheetView {
   _bindEvents() {
     this.container.addEventListener('click', (e) => {
       if (!this.song) return;
+
+      const chordBtn = e.target.closest('[data-chord-diagram]');
+      if (chordBtn) {
+        this.callbacks.onOpenChordDiagram?.(chordBtn.dataset.chordDiagram);
+        return;
+      }
 
       if (e.target.closest('[data-send-bpm]')) {
         this.callbacks.onSendBpm?.(this.song.bpm);
