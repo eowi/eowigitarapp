@@ -33,13 +33,3 @@ iPhone'da ana ekrana eklenerek tek elle rahat kullanılacak şekilde tasarlanmı
 Bu uygulama **sıfır derleme (zero-build)** saf HTML/CSS/ES Modules yapısı kullanır — Node.js veya build adımı gerekmez!
 
 > **Önemli:** iPhone'da mikrofonlu **Akort Aleti** ve çevrimdışı **PWA (Service Worker)** özelliklerinin çalışması için uygulamanın **HTTPS** üzerinden açılması gerekir.
-
-### En Hızlı Yayınlama (1 Dakika · Ücretsiz)
-1. **Netlify Drop:** [app.netlify.com/drop](https://app.netlify.com/drop) sayfasını aç ve `kozmos-gitar-asistani` klasörünü sürükleyip bırak. Anında sana özel bir `https://....netlify.app` adresi oluşur.
-2. **veya GitHub Pages / Cloudflare Pages:** Klasörü bir GitHub reposuna yükleyip Pages'i aktif et.
-
-### iPhone Ana Ekrana Ekleme
-1. Oluşan `https://...` adresini iPhone'da **Safari** ile aç.
-2. Alt bardaki **Paylaş (`□↑`)** simgesine dokun.
-3. **"Ana Ekrana Ekle"** → **"Ekle"** de.
-4. Uygulamayı aç, sağ üstteki **Ayarlar (⚙️)** simgesinden [Google AI Studio](https://aistudio.google.com/apikey) üzerinden aldığın **Gemini API anahtarını** gir ve kaydet (anahtar sadece senin iPhone'unda saklanır).
