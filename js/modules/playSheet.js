@@ -6,6 +6,30 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function arrowsToTurkishAY(str) {
+  const s = String(str || '');
+  if (!/[↓↑]/.test(s)) return '';
+  return s
+    .replace(/↓/g, 'A')
+    .replace(/↑/g, 'Y')
+    .replace(/\bx\b/gi, 'S');
+}
+
+function normalizeStrumInput(input) {
+  const s = String(input || '').trim();
+  if (!s) return '';
+  // If user typed Turkish A/Y/S letters (e.g. "a yya a yya aya"), convert nicely to arrows!
+  if (/^[aydsuxAYDSUX\s.\-|/]+$/.test(s)) {
+    return s
+      .replace(/[aAdD]/g, '↓')
+      .replace(/[yYuU]/g, '↑')
+      .replace(/[sSxX]/g, 'x')
+      .replace(/([↓↑x])(?=[↓↑x])/g, '$1 ')
+      .replace(/\s{2,}/g, '  ');
+  }
+  return s;
+}
+
 export class PlaySheetView {
   constructor(container, autoScrollDock, callbacks) {
     this.container = container;
@@ -14,6 +38,7 @@ export class PlaySheetView {
     this.song = null;
     this.isEditingNotes = false;
     this.isEditingChords = false;
+    this.isEditingStrum = false;
     this.tabFontSize = 13;
     this.wrapTabs = false;
 
@@ -110,18 +135,41 @@ export class PlaySheetView {
       </div>
 
       <div class="card">
-        <div class="card-head">
-          <h3>Sağ El Ritim Kalıbı</h3>
+        <div class="card-head wrap">
+          <div>
+            <h3>Sağ El Ritim Kalıbı</h3>
+            <small class="muted">↓ = Aşağı (A) · ↑ = Yukarı (Y) · x = Sustur (S)</small>
+          </div>
+          <button type="button" class="btn-chip ${this.isEditingStrum ? 'is-primary' : ''}" data-toggle-edit-strum>
+            ${this.isEditingStrum ? 'Kaydet' : 'Düzenle'}
+          </button>
         </div>
-        <div class="strum-box">
-          <div class="strum-arrows">${escapeHtml(song.strummingPattern?.arrows || '↓  ↓  ↑  ↑  ↓  ↑')}</div>
-          ${
-            song.strummingPattern?.counts
-              ? `<div class="strum-counts">${escapeHtml(song.strummingPattern.counts)}</div>`
-              : ''
-          }
-        </div>
-        ${song.strummingPattern?.notes ? `<p class="body-note">${escapeHtml(song.strummingPattern.notes)}</p>` : ''}
+        ${
+          this.isEditingStrum
+            ? `
+          <input type="text" class="text-input" data-strum-arrows-input value="${escapeHtml(song.strummingPattern?.arrows || '')}"
+                 placeholder="Örn: a yya a yya aya  veya  ↓ ↑ ↑ ↓"/>
+          <input type="text" class="text-input subtle" style="margin-top:8px;" data-strum-notes-input value="${escapeHtml(song.strummingPattern?.notes || '')}"
+                 placeholder="Sağ el notu (ör. nakaratta daha güçlü vur)"/>
+          <p class="tiny-hint">Türkçe harflerle yazabilirsin (<strong>a</strong>=↓, <strong>y</strong>=↑, <strong>s</strong>=x) — otomatik ok işaretine çevrilir.</p>
+        `
+            : `
+          <div class="strum-box">
+            <div class="strum-arrows">${escapeHtml(song.strummingPattern?.arrows || '↓  ↓  ↑  ↑  ↓  ↑')}</div>
+            ${
+              arrowsToTurkishAY(song.strummingPattern?.arrows)
+                ? `<div class="strum-ay">${escapeHtml(arrowsToTurkishAY(song.strummingPattern?.arrows))}</div>`
+                : ''
+            }
+            ${
+              song.strummingPattern?.counts
+                ? `<div class="strum-counts">${escapeHtml(song.strummingPattern.counts)}</div>`
+                : ''
+            }
+          </div>
+          ${song.strummingPattern?.notes ? `<p class="body-note">${escapeHtml(song.strummingPattern.notes)}</p>` : ''}
+        `
+        }
         ${song.playTips ? `<div class="tip-banner"><strong>Çalım Tüyosu:</strong> ${escapeHtml(song.playTips)}</div>` : ''}
       </div>
 
@@ -291,6 +339,26 @@ export class PlaySheetView {
       const chordBtn = e.target.closest('[data-chord-diagram]');
       if (chordBtn) {
         this.callbacks.onOpenChordDiagram?.(chordBtn.dataset.chordDiagram);
+        return;
+      }
+
+      if (e.target.closest('[data-toggle-edit-strum]')) {
+        if (this.isEditingStrum) {
+          const arrIn = this.container.querySelector('[data-strum-arrows-input]');
+          const noteIn = this.container.querySelector('[data-strum-notes-input]');
+          if (arrIn) {
+            this.song.strummingPattern = {
+              ...this.song.strummingPattern,
+              arrows: normalizeStrumInput(arrIn.value) || this.song.strummingPattern?.arrows || '',
+              notes: noteIn ? noteIn.value.trim() : this.song.strummingPattern?.notes || '',
+            };
+            this.callbacks.onStrumSave?.(this.song.strummingPattern);
+          }
+          this.isEditingStrum = false;
+        } else {
+          this.isEditingStrum = true;
+        }
+        this.render(this.song);
         return;
       }
 

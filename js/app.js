@@ -113,6 +113,11 @@ class KozmosApp {
           this._persistCurrentSong(false);
           this.toast('Akor yürüyüşü güncellendi.');
         },
+        onStrumSave: (strummingPattern) => {
+          this.currentSong.strummingPattern = strummingPattern;
+          this._persistCurrentSong(false);
+          this.toast('Ritim kalıbı güncellendi.');
+        },
       }
     );
     this.playSheetView.setTabFontSize(this.settings.tabFontSize);
@@ -273,7 +278,11 @@ class KozmosApp {
         <span class="badge accent">${escapeHtml(s.key)}</span>
         <span class="badge">${s.bpm} BPM</span>
         <span class="badge">${escapeHtml(s.kozmos.ampMode)} · Gain %${s.kozmos.gain}</span>
-        ${s._webVerified ? `<span class="badge verified">Web Doğrulamalı</span>` : ''}
+        ${
+          s._webVerified
+            ? `<span class="badge verified">Web Doğrulamalı${s._webSources?.length ? ` · ${escapeHtml(s._webSources[0])}` : ''}</span>`
+            : ''
+        }
       </div>
       ${s.toneSummary ? `<p class="body-note" style="margin-top:8px;">${escapeHtml(s.toneSummary)}</p>` : ''}
     `;
@@ -416,10 +425,15 @@ class KozmosApp {
           cleanSpeedPct: 75,
         });
         this.currentSong._webVerified = Boolean(result._webVerified);
+        this.currentSong._webSources = result._webSources || [];
         this.metronomeView.setBpm(this.currentSong.bpm, true);
         this._hideTweakFeedback();
         this._syncAllViews();
-        const verifyNote = result._webVerified ? ' (Google aramasıyla doğrulandı)' : '';
+        const verifyNote = result._webVerified
+          ? ` (${(result._webSources || ['Web'])[0]} doğrulamalı)`
+          : result._workerWarning
+            ? ` (Uyarı: Web araması çalışmadı - ${result._workerWarning})`
+            : '';
         this.toast(`"${this.currentSong.songTitle}" hazır${verifyNote}! Beğendiysen Kaydet’e dokun.`);
       } catch (err) {
         this.toast(err.message || 'Ton üretilirken bir hata oluştu.', true);

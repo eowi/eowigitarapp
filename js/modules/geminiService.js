@@ -234,13 +234,8 @@ Kullanıcının ekipmanı sabittir:
 Kritik Kurallar:
 1. DOĞRULUK EN ÖNCELİKLİDİR: Şarkının gerçek orijinal tonunu (key), BPM'ini, akort düzenini ve kıta/nakarat akor yürüyüşünü ASLA uydurma. Google Search aracını kullanarak şarkının gerçek akorlarını (ör. AkorClub, Ultimate Guitar, Repertuarım, Tunebat, SongBPM) doğrula.
 2. Akorları standart uluslararası sembollerle yaz (küçük 'm' minör için: G#m, C#m, D#m, F#m, Am, Em, B7, Cadd9 — kesinlikle 'G#M' gibi belirsiz büyük M kullanma).
-3. Orijinal kaydın gerçek tonundaki akorları ver; eğer gitaristler arasında popüler bir kapolu kolay çalım varsa bunu playTips içinde belirt.
-4. RİTİM KALIPLARINDA ASLA TEKRARA DÜŞME: Her şarkıya ezbere "↓ ↓ ↑ ↑ ↓ ↑" yazma! Şarkının gerçek stiline, temposuna, ölçüsüne (4/4, 3/4, 6/8, 9/8) ve web kaynaklarında belirtilen ritme göre özgün sağ el kalıbı ver:
-   - Arpejli/sakin şarkılarda (ör. indie/slow rock kıtası) gerçek arpej kalıbını veya seyrek bas-tiz vuruşunu yaz.
-   - Sert rock/punk/metal şarkılarda palm-mute (PM) ve 8'lik downstroke veya susturmalı (x) ritim yaz.
-   - 6/8 veya 3/4 şarkılarda mutlaka 6/8 (1 2 3 4 5 6) veya 3/4 (1 2 & 3 &) sayımı kullan.
-   - Funk/hareketli indie şarkılarda 16'lık ve susturmalı (x) vuruşları göster.
-   - Kıta ve nakarat ritmi farklıysa bunu arrows veya notes içinde netçe ayır.
+3. Orijinal kaydın gerçek tonundaki akorları ver; eğer gitaristler arasında popüler bir kapolu kolay çalım varsa bunu playTips içinde belirt. Web kaynağında gerçek akorlar varsa ASLA klişe akor yürüyüşü (Bm-G-D-A veya C-G-Am-F gibi) uydurma, birebir kaynaktaki akorları yaz.
+4. RİTİM KALIPLARINDA ASLA TEKRARA DÜŞME: Web kaynağında Türkçe (A=Aşağı, Y=Yukarı, S=Sustur) veya İngilizce (D=Down, U=Up, X=Mute) ritim harfleri geçiyorsa birebir ok işaretine çevir (A/D → ↓, Y/U → ↑, S/X → x). Kaynakta yoksa şarkının gerçek stiline, temposuna ve ölçüsüne (4/4, 3/4, 6/8, 9/8) göre özgün sağ el ritmi belirle; her şarkıya ezbere aynı kalıbı verme. Kıta ve nakarat ritmi farklıysa bunu notes içinde açıkça belirt.
 5. EQ ayarlarında aşırı uç değerlerden kaçın (-6 ile +6 arası müzikal değerler tercih et).
 6. Şarkının gerçek BPM'ine uygun bir delay.time (0-100 arası, 40ms=0, 1000ms=100 doğrusal ölçek) hesapla.
 7. Sadece geçerli JSON döndür.`;
@@ -413,10 +408,10 @@ export async function fetchWebContextFromWorker(workerUrl, query) {
 
   const target = `${cleanUrl}?q=${encodeURIComponent(query)}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 18000);
   try {
     const res = await fetch(target, { signal: controller.signal });
-    if (!res.ok) return null;
+    if (!res.ok) return { error: `HTTP ${res.status}` };
     const data = await res.json();
     if (data?.ok && data?.context) {
       return {
@@ -425,9 +420,9 @@ export async function fetchWebContextFromWorker(workerUrl, query) {
         engine: data.engine || 'worker',
       };
     }
-    return null;
-  } catch {
-    return null;
+    return { error: data?.tavilyError || 'Web sonucu bulunamadı' };
+  } catch (err) {
+    return { error: err?.name === 'AbortError' ? 'Arama zaman aşımına uğradı' : 'Worker erişim hatası' };
   } finally {
     clearTimeout(timer);
   }
@@ -476,6 +471,18 @@ Eğer kullanıcı sadece bir tarz veya atmosfer yazdıysa (ör. "90lar sıcak bl
   if (webData?.context) {
     result._webVerified = true;
     result._webEngine = webData.engine;
+    result._webSources = (webData.sources || [])
+      .map((s) => {
+        try {
+          return new URL(s.url).hostname.replace(/^www\./, '');
+        } catch {
+          return s.title || '';
+        }
+      })
+      .filter(Boolean)
+      .slice(0, 2);
+  } else if (webData?.error) {
+    result._workerWarning = webData.error;
   }
   result.kozmos = normalizeKozmos(result.kozmos);
   return result;
