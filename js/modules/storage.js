@@ -10,6 +10,7 @@ const STORAGE_KEYS = {
 export const DEFAULT_SETTINGS = {
   geminiApiKey: '',
   geminiModel: 'gemini-3.5-flash-lite',
+  searchWorkerUrl: '',
   delayMinMs: 40,
   delayMaxMs: 1000,
   autoWakeLock: true,

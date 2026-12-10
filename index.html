@@ -60,7 +60,7 @@
                  placeholder="Örn: Duman - Her Şeyi Yak, Arctic Monkeys - R U Mine..."
                  autocomplete="off" required />
           <input type="text" id="tone-extra-input" class="text-input subtle"
-                 placeholder="İsteğe bağlı not (ör. sadece solo tonu, ev sesi için yumuşak)"
+                 placeholder="İsteğe bağlı not (ör. nakarat G#m C#m D#m C#m, sadece solo tonu)"
                  autocomplete="off" />
           <div class="search-form-actions">
             <button type="submit" class="primary-btn flex-1" id="generate-tone-btn">
@@ -211,6 +211,16 @@
         </div>
 
         <div class="settings-section">
+          <div class="eyebrow">ÜCRETSİZ WEB AKOR DOĞRULAMA (CLOUDFLARE WORKER)</div>
+          <label class="field-label" for="setting-worker-url">Arama Worker URL'i (İsteğe Bağlı)</label>
+          <div class="input-with-btn">
+            <input type="url" id="setting-worker-url" class="text-input" placeholder="https://kozmos-arama.kullanici.workers.dev" autocomplete="off" />
+            <button type="button" class="secondary-btn compact" id="test-worker-btn">Test</button>
+          </div>
+          <p class="tiny-hint">Ücretsiz Cloudflare Worker adresini girersen uygulama şarkı aratırken önce gerçek AkorClub / web akorlarını çekip Gemini’ye verir.</p>
+        </div>
+
+        <div class="settings-section">
           <div class="eyebrow">KOZMOS D.TIME KALİBRASYONU</div>
           <p class="tiny-hint">Tap Tempo senkronunun amfindeki gecikme aralığıyla tam örtüşmesi için Min/Max ms değerini özelleştirebilirsin.</p>
           <div class="dual-inputs-row">
@@ -234,11 +244,14 @@
         </div>
 
         <div class="settings-section">
-          <div class="eyebrow">iPHONE ANA EKRANA EKLEME</div>
+          <div class="eyebrow">iPHONE ANA EKRANA EKLEME &amp; SÜRÜM</div>
           <p class="tiny-hint">
             Safari’de alt ortadaki <strong>Paylaş (□↑)</strong> simgesine dokun → <strong>“Ana Ekrana Ekle”</strong> seçeneğini seç.
-            Tam ekran ve çevrimdışı destekli uygulama gibi çalışır.
           </p>
+          <div class="dual-btn-row" style="margin-top:10px;align-items:center;">
+            <span class="tiny-hint" style="margin:0;">Sürüm: <strong>v6</strong></span>
+            <button type="button" class="secondary-btn compact" id="force-update-btn">Güncellemeyi Zorla</button>
+          </div>
         </div>
       </div>
     </div>

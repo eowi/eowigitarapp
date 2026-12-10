@@ -3,6 +3,9 @@ import { normalizeKozmos } from '../data/kozmosSpec.js';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
+// Remembers within the session if the user's free-tier key has 0 quota for Google Search Grounding
+let searchGroundingBlockedForSession = false;
+
 export async function listAvailableModels(apiKey) {
   if (!apiKey || !apiKey.trim()) {
     throw new Error('Önce bir Gemini API anahtarı gir.');
@@ -241,6 +244,7 @@ async function callGemini({
   }
 
   const activeModel = (model || DEFAULT_GEMINI_MODEL).trim();
+  const effectiveSearch = Boolean(useSearch && !searchGroundingBlockedForSession);
   const endpoint = `${GEMINI_BASE}/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
 
   const body = {
@@ -254,11 +258,11 @@ async function callGemini({
       },
     ],
     generationConfig: {
-      temperature: useSearch ? 0.2 : 0.4,
+      temperature: effectiveSearch ? 0.2 : 0.4,
     },
   };
 
-  if (useSearch) {
+  if (effectiveSearch) {
     body.tools = [{ google_search: {} }];
   }
 
@@ -283,8 +287,24 @@ async function callGemini({
   if (!res.ok) {
     const apiMsg = data?.error?.message || `HTTP ${res.status}`;
 
+    // Free-tier keys often have 0 quota for Google Search Grounding (429/403) -> seamlessly fall back to standard mode!
+    if (effectiveSearch && (res.status === 429 || res.status === 403)) {
+      searchGroundingBlockedForSession = true;
+      const fallbackRes = await callGemini({
+        apiKey,
+        model: activeModel,
+        userPrompt,
+        schema,
+        useSearch: false,
+        _retriedModel,
+        _retriedSearchMode: false,
+      });
+      fallbackRes._searchFallback = true;
+      return fallbackRes;
+    }
+
     // If model doesn't support google_search + responseMimeType together, retry once with search + JSON prompt
-    if (useSearch && !_retriedSearchMode && res.status === 400 && /tool|mime|schema|search|grounding/i.test(apiMsg)) {
+    if (effectiveSearch && !_retriedSearchMode && res.status === 400 && /tool|mime|schema|search|grounding/i.test(apiMsg)) {
       const jsonPrompt = `${userPrompt}\n\nYanıtını SADECE ham JSON nesnesi olarak döndür (markdown kod bloğu veya ekstra açıklama ekleme). Gerekli alanlar: songTitle, artist, key, rootNote, scaleType, tuning, tuningId, bpm, timeSignature, toneSummary, kozmos, pacifica, chordProgression, strummingPattern, playTips.`;
       try {
         return await callGemini({
@@ -297,7 +317,7 @@ async function callGemini({
           _retriedSearchMode: true,
         });
       } catch {
-        // If search tool itself is disabled on this key, fall back to schema-only call
+        searchGroundingBlockedForSession = true;
         return callGemini({
           apiKey,
           model: activeModel,
@@ -310,18 +330,24 @@ async function callGemini({
       }
     }
 
-    // Auto-discover active model and retry once if model ID is deprecated/unsupported
-    if (!_retriedModel && isModelNotSupportedError(res.status, apiMsg)) {
+    // Auto-discover active model and retry once if model ID is deprecated/unsupported OR has 0 free quota
+    if (
+      !_retriedModel &&
+      (isModelNotSupportedError(res.status, apiMsg) ||
+        (res.status === 429 && /limit:\s*0/i.test(apiMsg)))
+    ) {
       try {
         const models = await listAvailableModels(apiKey);
-        const fallback = models.find((m) => m.id !== activeModel);
+        const fallback =
+          models.find((m) => m.id !== activeModel && m.id.includes('flash-lite')) ||
+          models.find((m) => m.id !== activeModel);
         if (fallback) {
           const retryResult = await callGemini({
             apiKey,
             model: fallback.id,
             userPrompt,
             schema,
-            useSearch,
+            useSearch: effectiveSearch,
             _retriedModel: true,
             _retriedSearchMode,
           });
@@ -334,10 +360,11 @@ async function callGemini({
     }
 
     if (res.status === 400 || res.status === 403) {
-      throw new Error(`API anahtarı veya model hatası: ${apiMsg}`);
+      throw new Error(`API anahtarı veya model hatası (${activeModel}): ${apiMsg}`);
     }
     if (res.status === 429) {
-      throw new Error('Gemini API kota sınırına ulaşıldı. Bir dakika bekleyip tekrar dene.');
+      const shortDetail = apiMsg.length > 140 ? `${apiMsg.slice(0, 140)}...` : apiMsg;
+      throw new Error(`Kota/limit hatası (${activeModel}): ${shortDetail}`);
     }
     throw new Error(`Gemini yanıt veremedi (${activeModel}): ${apiMsg}`);
   }
@@ -365,11 +392,60 @@ async function callGemini({
   return parsed;
 }
 
-export async function generateSongTone({ apiKey, model, query, extraContext = '' }) {
-  const prompt = `Önce Google Search ile şu şarkının GERÇEK orijinal tonunu (key), BPM'ini, akort düzenini ve kıta/nakarat akor yürüyüşünü (ör. AkorClub, Ultimate Guitar, Repertuarım, Tunebat gibi kaynaklardan) ara ve doğrula; ardından Kozmos amfi tonu, Yamaha Pacifica HSS ayarları ve çalım rehberi oluştur:
+export async function fetchWebContextFromWorker(workerUrl, query) {
+  const cleanUrl = String(workerUrl || '').trim().replace(/\/+$/, '');
+  if (!cleanUrl) return null;
+
+  const target = `${cleanUrl}?q=${encodeURIComponent(query)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const res = await fetch(target, { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.ok && data?.context) {
+      return {
+        context: String(data.context),
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        engine: data.engine || 'worker',
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function testSearchWorker(workerUrl) {
+  const cleanUrl = String(workerUrl || '').trim().replace(/\/+$/, '');
+  if (!cleanUrl) throw new Error('Önce Worker URL adresini yapıştır.');
+  const res = await fetch(`${cleanUrl}?q=${encodeURIComponent('Adamlar Acının İlacı')}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || `Worker yanıt vermedi (HTTP ${res.status})`);
+  return {
+    ok: Boolean(data.ok),
+    engine: data.engine || 'direct',
+    chars: (data.context || '').length,
+    sourcesCount: (data.sources || []).length,
+  };
+}
+
+export async function generateSongTone({ apiKey, model, query, extraContext = '', searchWorkerUrl = '' }) {
+  let webData = null;
+  if (searchWorkerUrl && searchWorkerUrl.trim()) {
+    webData = await fetchWebContextFromWorker(searchWorkerUrl, query);
+  }
+
+  const webBlock = webData?.context
+    ? `\n\n--- İNTERNETTEN ÇEKİLEN GERÇEK ŞARKI BİLGİLERİ (ÖNCELİKLE BUNU ESAS AL!) ---\n${webData.context}\n--- BİLGİ SONU ---\nYukarıdaki gerçek web kaynaklarında geçen akorları, tonu ve BPM'i doğrudan esas al; kesinlikle farklı akor uydurma.`
+    : '';
+
+  const prompt = `Şu şarkı/sanatçı için Kozmos amfi tonu, Yamaha Pacifica HSS ayarları ve doğru çalım rehberi oluştur:
 
 İstek: "${query}"
-${extraContext ? `Ek kullanıcı notu: "${extraContext}"` : ''}
+${extraContext ? `Ek kullanıcı notu: "${extraContext}"` : ''}${webBlock}
 
 Eğer kullanıcı sadece bir tarz veya atmosfer yazdıysa (ör. "90lar sıcak blues solo"), ona uygun yaratıcı bir başlık ve tam Kozmos + Pacifica ayarı üret.`;
 
@@ -378,9 +454,14 @@ Eğer kullanıcı sadece bir tarz veya atmosfer yazdıysa (ör. "90lar sıcak bl
     model,
     userPrompt: prompt,
     schema: SONG_TONE_SCHEMA,
-    useSearch: true,
+    // If Worker already fetched real web context, skip Gemini's paid/0-quota Google Search Grounding!
+    useSearch: !webData?.context,
   });
 
+  if (webData?.context) {
+    result._webVerified = true;
+    result._webEngine = webData.engine;
+  }
   result.kozmos = normalizeKozmos(result.kozmos);
   return result;
 }

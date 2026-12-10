@@ -17,6 +17,7 @@ import {
   generateSongTone,
   refineToneWithAI,
   testGeminiConnection,
+  testSearchWorker,
   listAvailableModels,
   DEFAULT_GEMINI_MODEL,
 } from './modules/geminiService.js';
@@ -106,6 +107,11 @@ class KozmosApp {
         onNotesSave: (notes) => {
           this.currentSong.userNotes = notes;
           this._persistCurrentSong(false);
+        },
+        onChordsSave: (chords) => {
+          this.currentSong.chordProgression = chords;
+          this._persistCurrentSong(false);
+          this.toast('Akor yürüyüşü güncellendi.');
         },
       }
     );
@@ -396,6 +402,7 @@ class KozmosApp {
           model: this.settings.geminiModel,
           query,
           extraContext: extraInput.value.trim(),
+          searchWorkerUrl: this.settings.searchWorkerUrl,
         });
 
         if (result._usedModel && result._usedModel !== this.settings.geminiModel) {
@@ -469,12 +476,14 @@ class KozmosApp {
     document.getElementById('save-settings-btn').addEventListener('click', () => {
       const apiKey = document.getElementById('setting-api-key').value.trim();
       const model = document.getElementById('setting-model').value;
+      const searchWorkerUrl = document.getElementById('setting-worker-url').value.trim();
       const delayMinMs = Math.max(10, Number(document.getElementById('setting-delay-min').value) || 40);
       const delayMaxMs = Math.max(delayMinMs + 100, Number(document.getElementById('setting-delay-max').value) || 1000);
 
       this.settings = saveSettings({
         geminiApiKey: apiKey,
         geminiModel: model,
+        searchWorkerUrl,
         delayMinMs,
         delayMaxMs,
       });
@@ -486,6 +495,26 @@ class KozmosApp {
       this.kozmosView.render(this.currentSong.kozmos, this.currentSong.pacifica);
       this._closeModal('settings-modal');
       this.toast('Ayarlar cihazına kaydedildi.');
+    });
+
+    document.getElementById('test-worker-btn').addEventListener('click', async () => {
+      const url = document.getElementById('setting-worker-url').value.trim();
+      const btn = document.getElementById('test-worker-btn');
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        const res = await testSearchWorker(url);
+        if (res.ok && res.chars > 0) {
+          this.toast(`Worker aktif! (${res.engine} · ${res.sourcesCount} kaynak, ${res.chars} karakter çekildi)`);
+        } else {
+          this.toast('Worker erişilebilir ama test araması boş döndü. Tavily anahtarı eklemeyi düşünebilirsin.');
+        }
+      } catch (err) {
+        this.toast(err.message || 'Worker bağlantı hatası.', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Test';
+      }
     });
 
     document.getElementById('refresh-models-btn').addEventListener('click', async () => {
@@ -533,6 +562,23 @@ class KozmosApp {
         btn.disabled = false;
         btn.textContent = 'Bağlantıyı Test Et';
       }
+    });
+
+    // Force-clear SW cache & reload latest version
+    document.getElementById('force-update-btn')?.addEventListener('click', async () => {
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch {
+        // ignore
+      }
+      location.reload();
     });
 
     // Paste import confirm
@@ -669,6 +715,7 @@ class KozmosApp {
       modelSel.prepend(opt);
     }
     modelSel.value = savedModel;
+    document.getElementById('setting-worker-url').value = this.settings.searchWorkerUrl || '';
     document.getElementById('setting-delay-min').value = this.settings.delayMinMs;
     document.getElementById('setting-delay-max').value = this.settings.delayMaxMs;
     this._openModal('settings-modal');

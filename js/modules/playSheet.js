@@ -13,6 +13,7 @@ export class PlaySheetView {
     this.callbacks = callbacks;
     this.song = null;
     this.isEditingNotes = false;
+    this.isEditingChords = false;
     this.tabFontSize = 13;
     this.wrapTabs = false;
 
@@ -86,10 +87,26 @@ export class PlaySheetView {
 
       <div class="card">
         <div class="card-head wrap">
-          <h3>Akor Yürüyüşü</h3>
-          <span class="tiny-pill">Basım için akora dokun</span>
+          <div>
+            <h3>Akor Yürüyüşü</h3>
+            <small class="muted">Basım için herhangi bir akora dokun</small>
+          </div>
+          <button type="button" class="btn-chip ${this.isEditingChords ? 'is-primary' : ''}" data-toggle-edit-chords>
+            ${this.isEditingChords ? 'Kaydet' : 'Düzenle'}
+          </button>
         </div>
-        <div class="chord-sections">${chordsHtml}</div>
+        ${
+          this.isEditingChords
+            ? `
+          <textarea class="tab-editor" data-chords-input rows="5" placeholder="Her satıra bir bölüm yaz:\nKıta: G#m C#m D#m C#m\nNakarat: G#m C#m D#m C#m">${escapeHtml(
+            (song.chordProgression || [])
+              .map((g) => `${g.section}: ${(g.chords || []).join(' ')}`)
+              .join('\n')
+          )}</textarea>
+          <p class="tiny-hint">Biçim: <strong>Bölüm: Akor1 Akor2 Akor3</strong> (örn. <em>Nakarat: G#m C#m D#m C#m</em>)</p>
+        `
+            : `<div class="chord-sections">${chordsHtml}</div>`
+        }
       </div>
 
       <div class="card">
@@ -274,6 +291,36 @@ export class PlaySheetView {
       const chordBtn = e.target.closest('[data-chord-diagram]');
       if (chordBtn) {
         this.callbacks.onOpenChordDiagram?.(chordBtn.dataset.chordDiagram);
+        return;
+      }
+
+      if (e.target.closest('[data-toggle-edit-chords]')) {
+        if (this.isEditingChords) {
+          const ta = this.container.querySelector('[data-chords-input]');
+          if (ta) {
+            const parsed = ta.value
+              .split(/\r?\n/)
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .map((line) => {
+                const idx = line.indexOf(':');
+                const section = idx >= 0 ? line.slice(0, idx).trim() || 'Bölüm' : 'Akorlar';
+                const rest = idx >= 0 ? line.slice(idx + 1) : line;
+                const chords = rest
+                  .split(/[\s,|–—-]+/)
+                  .map((c) => c.trim())
+                  .filter(Boolean);
+                return { section, chords };
+              })
+              .filter((g) => g.chords.length > 0);
+            this.song.chordProgression = parsed;
+            this.callbacks.onChordsSave?.(parsed);
+          }
+          this.isEditingChords = false;
+        } else {
+          this.isEditingChords = true;
+        }
+        this.render(this.song);
         return;
       }
 
