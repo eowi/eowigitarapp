@@ -422,6 +422,7 @@ class KozmosApp {
         this.currentSong = sanitizeSong({
           ...result,
           id: `song-${Date.now()}`,
+          userNotes: result._autoChordSheet || result.userNotes || '',
           progressStatus: 'new',
           cleanSpeedPct: 75,
         });

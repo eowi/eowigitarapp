@@ -105,6 +105,31 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+const CHORD_LINE_TOK = /^[A-G][#b]?(?:m|maj7|m7|7|sus[24]|dim|aug|add9|5|6|9)?(?:\/[A-G][#b]?)?$/;
+
+function formatTabReaderHtml(rawText) {
+  if (!rawText || !rawText.trim()) {
+    return '<span class="muted">Henüz kişisel tab veya not eklenmemiş. "Düzenle" butonuna dokunarak yapıştırabilirsin.</span>';
+  }
+  return rawText
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      const escaped = escapeHtml(line);
+      if (!trimmed) return '';
+      if (/^\[.+\]$/.test(trimmed)) {
+        return `<span class="tab-sec-line">${escaped}</span>`;
+      }
+      const tokens = trimmed.split(/\s+/).filter(Boolean);
+      const chordCount = tokens.filter((t) => CHORD_LINE_TOK.test(t)).length;
+      if (tokens.length > 0 && chordCount / tokens.length >= 0.65) {
+        return `<span class="tab-chord-line">${escaped}</span>`;
+      }
+      return escaped;
+    })
+    .join('\n');
+}
+
 function normalizeStrumInput(input) {
   const s = String(input || '').trim();
   if (!s) return '';
@@ -355,11 +380,7 @@ export class PlaySheetView {
         ${
           this.isEditingNotes
             ? `<textarea class="tab-editor" data-notes-input rows="14" placeholder="Buraya Songsterr, Ultimate Guitar veya AkorClub'dan kopyaladığın tab, akor veya notlarını yapıştırabilirsin...">${escapeHtml(song.userNotes || '')}</textarea>`
-            : `<pre class="tab-reader ${this.wrapTabs ? 'is-wrapped' : ''}" style="font-size:${this.tabFontSize}px">${
-                song.userNotes?.trim()
-                  ? escapeHtml(song.userNotes)
-                  : '<span class="muted">Henüz kişisel tab veya not eklenmemiş. "Düzenle" butonuna dokunarak yapıştırabilirsin.</span>'
-              }</pre>`
+            : `<pre class="tab-reader ${this.wrapTabs ? 'is-wrapped' : ''}" style="font-size:${this.tabFontSize}px">${formatTabReaderHtml(song.userNotes)}</pre>`
         }
       </div>
 

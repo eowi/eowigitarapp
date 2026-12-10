@@ -1432,6 +1432,16 @@ button {
   word-break: break-word;
 }
 
+.tab-chord-line {
+  color: var(--brass);
+  font-weight: 800;
+}
+
+.tab-sec-line {
+  color: var(--green);
+  font-weight: 800;
+}
+
 .tab-editor {
   width: 100%;
   padding: 12px;
