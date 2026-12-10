@@ -449,7 +449,7 @@ export async function generateSongTone({ apiKey, model, query, extraContext = ''
   }
 
   const webBlock = webData?.context
-    ? `\n\n--- İNTERNETTEN ÇEKİLEN GERÇEK ŞARKI BİLGİLERİ (ÖNCELİKLE BUNU ESAS AL!) ---\n${webData.context}\n--- BİLGİ SONU ---\nYukarıdaki gerçek web kaynaklarında geçen akorları, tonu ve BPM'i doğrudan esas al; kesinlikle farklı akor uydurma.`
+    ? `\n\n--- İNTERNETTEN ÇEKİLEN GERÇEK ŞARKI AKOR SAYFASI (BUNU SATIR SATIR OKU!) ---\n${webData.context}\n--- BİLGİ SONU ---\nKRİTİK TALİMAT: Yukarıdaki akor sayfasındaki ŞARKI SÖZLERİNİN ÜZERİNDE YAZAN gerçek akor sırasını (Giriş, Kıta, Nakarat) birebir takip ederek chordProgression dizisini doldur! Sakın sayfa başındaki 'kullanılan akorlar' özetini inen/çıkan dizi gibi (örn. Bm A G F#m) uydurup yazma; sözlerin üstündeki gerçek sırayı (tekrar eden akorlar dahil, örn. Em G Bm G Em F# Bm) aynen çıkar.`
     : '';
 
   const prompt = `Şu şarkı/sanatçı için Kozmos amfi tonu, Yamaha Pacifica HSS ayarları ve doğru çalım rehberi oluştur:

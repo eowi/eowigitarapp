@@ -69,12 +69,43 @@ class AudioEngine {
   /**
    * Strums an array of frequencies sequentially like a guitar downstroke
    */
-  strumChord(freqs, spreadSec = 0.042) {
+  strumChord(freqs, spreadSec = 0.042, { direction = 'down', duration = 1.6, volumeScale = 1 } = {}) {
     if (!freqs || !freqs.length) return;
-    const perNoteVol = Math.min(0.2, 0.55 / Math.sqrt(freqs.length));
-    freqs.forEach((f, idx) => {
-      this.playGuitarNote(f, idx * spreadSec, 1.85, perNoteVol);
+    const ordered = direction === 'up' ? [...freqs].reverse().slice(0, 4) : freqs;
+    const perNoteVol = Math.min(0.2, (0.52 / Math.sqrt(ordered.length)) * volumeScale);
+    ordered.forEach((f, idx) => {
+      this.playGuitarNote(f, idx * spreadSec, duration, perNoteVol);
     });
+  }
+
+  /**
+   * Percussive guitar string mute ("chuck" / "S" / "x")
+   */
+  playMutedStrum(volume = 0.24) {
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.055);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1450, now);
+    bp.Q.setValueAtTime(1.1, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    noise.connect(bp);
+    bp.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
   }
 
   /**

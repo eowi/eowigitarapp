@@ -309,9 +309,10 @@ class KozmosApp {
   }
 
   switchTab(tab, toolsSub = null) {
-    // Stop auto-scroll & mic cleanly when leaving tabs
+    // Stop auto-scroll, strum preview & mic cleanly when leaving tabs
     if (this.activeTab === 'play' && tab !== 'play') {
       this.playSheetView.stopAutoScroll();
+      this.playSheetView.stopStrumPreview();
     }
     if (this.activeTab === 'tools' && tab !== 'tools' && this.tunerView.isListening) {
       this.tunerView.stop();

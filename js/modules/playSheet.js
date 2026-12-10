@@ -1,18 +1,108 @@
+import { getChordVoicings, midiToFreq } from './musicTheory.js';
+import { audioEngine } from './audioEngine.js';
+
+const STANDARD_OPEN_MIDIS = [40, 45, 50, 55, 59, 64];
+
+const RHYTHM_PRESETS = [
+  {
+    id: 'slow_tr',
+    label: 'Slow Rock (A YYA)',
+    arrows: '↓ ↑ ↑ ↓  ↓ ↑ ↑ ↓  ↓ ↑ ↓',
+    counts: '1 & 2 &  3 & 4 &  1 & 2',
+    notes: 'Türkçe akustik/indie rock klasiği: A YYA · A YYA · AYA akışıyla yumuşak bilek vuruşu.',
+  },
+  {
+    id: 'tr_classic_aayya',
+    label: 'Türkçe Rock (A A YYA AYAY)',
+    arrows: '↓  ↓  ↑ ↑ ↓  ↓ ↑ ↓ ↑',
+    counts: '1  2  & 3 &  4 e & a',
+    notes: 'A A · YYA · AYAY — yerli rock ve akustik nakaratlarda en çok tutan akıcı 4/4 ritim.',
+  },
+  {
+    id: 'pop_44',
+    label: 'Pop/Rock (A A Y Y A Y)',
+    arrows: '↓  ↓  ↑  ↑  ↓  ↑',
+    counts: '1   2  &  (3) &  4  &',
+    notes: 'Evrensel 4/4 pop-rock ritmi (Coldplay, Oasis, yerli pop); 3. vuruşta el boş aşağı iner.',
+  },
+  {
+    id: 'indie_mute',
+    label: 'Susturmalı Pop (A S Y Y A Y)',
+    arrows: '↓  x  ↑  ↑  ↓  ↑',
+    counts: '1  2  &  (3) &  4  &',
+    notes: '2. vuruşta sağ el ayasıyla telleri hafif susturarak (x/S) enerjik akustik/pop groove ver.',
+  },
+  {
+    id: 'rock_tr',
+    label: 'Yerli Rock (A A Y A Y)',
+    arrows: '↓  ↓  ↑  ↓  ↑',
+    counts: '1   2  &  3  &  4',
+    notes: 'Duman, Mor ve Ötesi, Teoman tarzı güçlü ve net orta tempo rock eşlik ritmi.',
+  },
+  {
+    id: 'grunge_90s',
+    label: "90'lar Grunge (A A · A Y A Y)",
+    arrows: '↓  ↓  ·  ↓  ↑  ↓  ↑',
+    counts: '1  2  &  3  &  4  &',
+    notes: 'Nirvana, Pearl Jam, Kurban tarzı ilk 2 vuruş güçlü aksanlı, devamı akıcı rock ritmi.',
+  },
+  {
+    id: 'rock_8',
+    label: "Punk / Hard Rock (8'lik A)",
+    arrows: '↓  ↓  ↓  ↓  ↓  ↓  ↓  ↓',
+    counts: '1 & 2 & 3 & 4 &',
+    notes: 'Drive/Distortion tonlarda hafif palm-mute ile sıkı 8’lik aşağı vuruşlar (Green Day, Manga).',
+  },
+  {
+    id: 'metal_gallop',
+    label: 'Metal Gallop (A A Y)',
+    arrows: '↓  ↓  ↑  ↓  ↓  ↑  ↓  ↓  ↑',
+    counts: '1 & a  2 & a  3 & a',
+    notes: 'Iron Maiden, Metallica, Pentagram tarzı köprüde sıkı palm-mute ile dörtnala (gallop) pena vuruşu.',
+  },
+  {
+    id: 'funk_16',
+    label: 'Funk / RHCP (A S Y S A Y S Y)',
+    arrows: '↓  x  ↑  x  ↓  ↑  x  ↑',
+    counts: '1 e & a 2 e & a',
+    notes: 'Pacifica 2. veya 4. pozisyonda gevşek bilekle susturmalı 16’lık funk/indie ritmi.',
+  },
+  {
+    id: 'reggae_ska',
+    label: 'Reggae / Ska (· S Y · S Y)',
+    arrows: '·  x  ↑  ·  x  ↑',
+    counts: '1  2  &  3  4  &',
+    notes: 'Zayıf vuruşlarda keskin ve kısa yukarı vuruşlar (Athena / ska / reggae).',
+  },
+  {
+    id: 'waltz_68',
+    label: '6/8 Balad / Blues (A A Y A A Y)',
+    arrows: '↓  ↓  ↑  ↓  ↓  ↑',
+    counts: '1  2  3  4  5  6',
+    notes: '1. ve 4. vuruşlara aksan vererek duygusal 6/8 rock balad ve slow blues salınımı yakala.',
+  },
+  {
+    id: 'aksak_98',
+    label: 'Anadolu 9/8 Aksak',
+    arrows: '↓  ↑  ↓  ↑  ↓  ↑  ↓  ↓  ↑',
+    counts: '1-2  1-2  1-2  1-2-3',
+    notes: '2+2+2+3 aksak ölçü (Anadolu rock ve Türkçe türkü-rock geçişleri için).',
+  },
+  {
+    id: 'arpej_slow',
+    label: 'Sakin / Arpej',
+    arrows: '↓  ·  ↓  ·  ↑  ·  ↓  ·',
+    counts: '1  &  2  &  3  &  4  &',
+    notes: 'Kıta bölümlerinde sakin, nefes alan tekli/seyrek vuruş veya parmak arpeji.',
+  },
+];
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-function arrowsToTurkishAY(str) {
-  const s = String(str || '');
-  if (!/[↓↑]/.test(s)) return '';
-  return s
-    .replace(/↓/g, 'A')
-    .replace(/↑/g, 'Y')
-    .replace(/\bx\b/gi, 'S');
 }
 
 function normalizeStrumInput(input) {
@@ -30,6 +120,12 @@ function normalizeStrumInput(input) {
   return s;
 }
 
+function parseStrumSteps(arrowsStr) {
+  const normalized = normalizeStrumInput(arrowsStr || '↓ ↓ ↑ ↑ ↓ ↑');
+  const raw = normalized.match(/[↓↑x·]/g) || ['↓', '↓', '↑', '↑', '↓', '↑'];
+  return raw;
+}
+
 export class PlaySheetView {
   constructor(container, autoScrollDock, callbacks) {
     this.container = container;
@@ -41,6 +137,12 @@ export class PlaySheetView {
     this.isEditingStrum = false;
     this.tabFontSize = 13;
     this.wrapTabs = false;
+
+    // Live rhythm previewer state
+    this.strumPlaying = false;
+    this.strumSlowMode = false;
+    this.strumStepIdx = -1;
+    this.strumTimer = null;
 
     // Auto-scroll state
     this.scrolling = false;
@@ -69,8 +171,13 @@ export class PlaySheetView {
     const searchQ = encodeURIComponent(`${song.artist} ${song.songTitle}`.trim());
     const songsterrUrl = `https://www.songsterr.com/?pattern=${searchQ}`;
     const ugUrl = `https://www.ultimate-guitar.com/search.php?search_type=title&value=${searchQ}`;
-    const akorClubUrl = `https://akorclub.com/?s=${searchQ}`;
+    const repertuarimUrl = `https://www.repertuarim.com/?s=${searchQ}`;
+    const akorlarUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:akorlar.com ${song.artist} ${song.songTitle}`)}`;
+    const akorClubUrl = `https://akor.club/?s=${searchQ}`;
     const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.artist} ${song.songTitle} gitar backing track`)}`;
+
+    const strumSteps = parseStrumSteps(song.strummingPattern?.arrows);
+    const activePlayBpm = Math.round((song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1));
 
     const chordsHtml = (song.chordProgression || []).length
       ? song.chordProgression
@@ -155,18 +262,42 @@ export class PlaySheetView {
         `
             : `
           <div class="strum-box">
-            <div class="strum-arrows">${escapeHtml(song.strummingPattern?.arrows || '↓  ↓  ↑  ↑  ↓  ↑')}</div>
-            ${
-              arrowsToTurkishAY(song.strummingPattern?.arrows)
-                ? `<div class="strum-ay">${escapeHtml(arrowsToTurkishAY(song.strummingPattern?.arrows))}</div>`
-                : ''
-            }
+            <div class="strum-tokens" data-strum-tokens>
+              ${strumSteps
+                .map((tok, i) => {
+                  const ay = tok === '↓' ? 'A' : tok === '↑' ? 'Y' : tok === 'x' ? 'S' : '·';
+                  return `<span class="strum-tok ${tok === '·' ? 'is-rest' : ''} ${this.strumStepIdx === i ? 'is-lit' : ''}" data-strum-idx="${i}">
+                    <strong>${tok}</strong>
+                    <small>${ay}</small>
+                  </span>`;
+                })
+                .join('')}
+            </div>
             ${
               song.strummingPattern?.counts
                 ? `<div class="strum-counts">${escapeHtml(song.strummingPattern.counts)}</div>`
                 : ''
             }
+
+            <div class="strum-player-row">
+              <button type="button" class="btn-chip ${this.strumPlaying ? 'is-danger-ghost' : 'is-primary'}" data-strum-play>
+                ${this.strumPlaying ? '■ Ritmi Durdur' : `▶ Ritmi Dinle (${activePlayBpm} BPM)`}
+              </button>
+              <button type="button" class="icon-mini-btn ${this.strumSlowMode ? 'is-active' : ''}" data-strum-slow title="Yavaş çalışma hızı (%75)">
+                0.75x
+              </button>
+            </div>
           </div>
+
+          <div class="rhythm-presets-wrap">
+            <span class="sub-label" style="margin-top:10px;">HAZIR TÜRKÇE RİTİM ŞABLONLARI (DOKUN &amp; DENE)</span>
+            <div class="chip-scroll">
+              ${RHYTHM_PRESETS.map(
+                (rp) => `<button type="button" class="mini-chip" data-rhythm-preset="${rp.id}">${rp.label}</button>`
+              ).join('')}
+            </div>
+          </div>
+
           ${song.strummingPattern?.notes ? `<p class="body-note">${escapeHtml(song.strummingPattern.notes)}</p>` : ''}
         `
         }
@@ -178,6 +309,18 @@ export class PlaySheetView {
           <h3>Hızlı Tab &amp; Akor Kaynakları</h3>
         </div>
         <div class="external-links-grid">
+          <a class="ext-link-btn" href="${repertuarimUrl}" target="_blank" rel="noopener noreferrer">
+            <strong>Repertuarım</strong>
+            <span>Akor &amp; Ritim Tuşu</span>
+          </a>
+          <a class="ext-link-btn" href="${akorlarUrl}" target="_blank" rel="noopener noreferrer">
+            <strong>Akorlar.com</strong>
+            <span>Türkçe Akor &amp; Ritim</span>
+          </a>
+          <a class="ext-link-btn" href="${akorClubUrl}" target="_blank" rel="noopener noreferrer">
+            <strong>Akor.club</strong>
+            <span>Türkçe Akorlar</span>
+          </a>
           <a class="ext-link-btn" href="${songsterrUrl}" target="_blank" rel="noopener noreferrer">
             <strong>Songsterr</strong>
             <span>İnteraktif Tab</span>
@@ -185,10 +328,6 @@ export class PlaySheetView {
           <a class="ext-link-btn" href="${ugUrl}" target="_blank" rel="noopener noreferrer">
             <strong>Ultimate Guitar</strong>
             <span>Tab &amp; Chords</span>
-          </a>
-          <a class="ext-link-btn" href="${akorClubUrl}" target="_blank" rel="noopener noreferrer">
-            <strong>AkorClub</strong>
-            <span>Türkçe Akorlar</span>
           </a>
           <a class="ext-link-btn" href="${ytUrl}" target="_blank" rel="noopener noreferrer">
             <strong>YouTube</strong>
@@ -261,6 +400,80 @@ export class PlaySheetView {
         </button>
       </div>
     `;
+  }
+
+  stopStrumPreview() {
+    this.strumPlaying = false;
+    this.strumStepIdx = -1;
+    if (this.strumTimer) {
+      clearInterval(this.strumTimer);
+      this.strumTimer = null;
+    }
+    this.container.querySelectorAll('[data-strum-idx]').forEach((el) => el.classList.remove('is-lit'));
+    const btn = this.container.querySelector('[data-strum-play]');
+    if (btn && this.song) {
+      const bpm = Math.round((this.song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1));
+      btn.textContent = `▶ Ritmi Dinle (${bpm} BPM)`;
+      btn.className = 'btn-chip is-primary';
+    }
+  }
+
+  _getSongPreviewChordFreqs() {
+    const firstChord =
+      this.song?.chordProgression?.find((g) => g.chords?.length)?.chords?.[0] ||
+      this.song?.rootNote ||
+      'Em';
+    const data = getChordVoicings(firstChord);
+    const frets = data?.voicings?.[0]?.frets || [0, 2, 2, 0, 0, 0];
+    const freqs = [];
+    frets.forEach((f, sIdx) => {
+      if (f >= 0) freqs.push(midiToFreq(STANDARD_OPEN_MIDIS[sIdx] + f));
+    });
+    return freqs.length ? freqs : [82.41, 123.47, 164.81, 196.0, 246.94, 329.63];
+  }
+
+  startStrumPreview() {
+    if (!this.song) return;
+    if (this.strumPlaying) {
+      this.stopStrumPreview();
+      return;
+    }
+    audioEngine.ensureContext();
+    this.strumPlaying = true;
+    this.strumStepIdx = -1;
+
+    const steps = parseStrumSteps(this.song.strummingPattern?.arrows);
+    const freqs = this._getSongPreviewChordFreqs();
+    const bpm = Math.max(40, Math.min(220, (this.song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1)));
+    // Treat each step as an 8th note (half a beat) so patterns like A YYA A YYA AYA groove naturally!
+    const stepMs = Math.round((60000 / bpm) / 2);
+
+    const btn = this.container.querySelector('[data-strum-play]');
+    if (btn) {
+      btn.textContent = '■ Ritmi Durdur';
+      btn.className = 'btn-chip is-danger-ghost';
+    }
+
+    const tick = () => {
+      if (!this.strumPlaying) return;
+      this.strumStepIdx = (this.strumStepIdx + 1) % steps.length;
+      const tok = steps[this.strumStepIdx];
+
+      this.container.querySelectorAll('[data-strum-idx]').forEach((el) => {
+        el.classList.toggle('is-lit', Number(el.dataset.strumIdx) === this.strumStepIdx);
+      });
+
+      if (tok === '↓') {
+        audioEngine.strumChord(freqs, 0.018, { direction: 'down', duration: 0.42, volumeScale: 0.95 });
+      } else if (tok === '↑') {
+        audioEngine.strumChord(freqs, 0.014, { direction: 'up', duration: 0.34, volumeScale: 0.78 });
+      } else if (tok === 'x') {
+        audioEngine.playMutedStrum(0.26);
+      }
+    };
+
+    tick();
+    this.strumTimer = setInterval(tick, stepMs);
   }
 
   stopAutoScroll() {
@@ -342,7 +555,41 @@ export class PlaySheetView {
         return;
       }
 
+      if (e.target.closest('[data-strum-play]')) {
+        this.startStrumPreview();
+        return;
+      }
+
+      if (e.target.closest('[data-strum-slow]')) {
+        const wasPlaying = this.strumPlaying;
+        this.stopStrumPreview();
+        this.strumSlowMode = !this.strumSlowMode;
+        this.render(this.song);
+        if (wasPlaying) this.startStrumPreview();
+        return;
+      }
+
+      const presetBtn = e.target.closest('[data-rhythm-preset]');
+      if (presetBtn) {
+        const preset = RHYTHM_PRESETS.find((p) => p.id === presetBtn.dataset.rhythmPreset);
+        if (preset) {
+          const wasPlaying = this.strumPlaying;
+          this.stopStrumPreview();
+          this.song.strummingPattern = {
+            arrows: preset.arrows,
+            counts: preset.counts,
+            notes: preset.notes,
+          };
+          this.callbacks.onStrumSave?.(this.song.strummingPattern);
+          this.render(this.song);
+          // Start playing immediately so the user hears how it fits the song!
+          this.startStrumPreview();
+        }
+        return;
+      }
+
       if (e.target.closest('[data-toggle-edit-strum]')) {
+        this.stopStrumPreview();
         if (this.isEditingStrum) {
           const arrIn = this.container.querySelector('[data-strum-arrows-input]');
           const noteIn = this.container.querySelector('[data-strum-notes-input]');

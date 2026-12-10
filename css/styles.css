@@ -1299,6 +1299,64 @@ button {
   color: #cbd5e1;
 }
 
+.strum-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.strum-tok {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 28px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  background: rgba(13, 15, 19, 0.55);
+  border: 1px solid var(--border);
+  transition: transform 0.07s ease, background 0.07s ease, border-color 0.07s ease;
+}
+
+.strum-tok strong {
+  font-size: 18px;
+  line-height: 1.05;
+  color: var(--brass);
+}
+
+.strum-tok small {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-soft);
+  margin-top: 2px;
+}
+
+.strum-tok.is-rest {
+  opacity: 0.45;
+}
+
+.strum-tok.is-lit {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: var(--green);
+  transform: scale(1.1);
+}
+
+.strum-tok.is-lit strong {
+  color: #86efac;
+}
+
+.strum-player-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rhythm-presets-wrap {
+  margin-top: 4px;
+}
+
 .strum-counts {
   margin-top: 6px;
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
