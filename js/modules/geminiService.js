@@ -174,9 +174,18 @@ const SONG_TONE_SCHEMA = {
     strummingPattern: {
       type: 'OBJECT',
       properties: {
-        arrows: { type: 'STRING', description: 'Ok işaretleri ile ritim kalıbı, örn: ↓ ↓ ↑ ↑ ↓ ↑' },
-        counts: { type: 'STRING', description: 'Vuruş sayımı, örn: 1 2 & (3) & 4 &' },
-        notes: { type: 'STRING', description: 'Sağ el tekniği hakkında kısa Türkçe ipucu' },
+        arrows: {
+          type: 'STRING',
+          description: 'Şarkının gerçek tarzına ve ölçüsüne uygun sağ el vuruş kalıbı (↓ aşağı, ↑ yukarı, x susturma/chuck, Arpej ise tel sırası). Her şarkıya aynı kalıbı yazma!',
+        },
+        counts: {
+          type: 'STRING',
+          description: 'Şarkının gerçek ölçüsüne (4/4, 3/4, 6/8, 9/8) birebir uyan vuruş sayımı',
+        },
+        notes: {
+          type: 'STRING',
+          description: 'Kıta ve nakarat arasındaki sağ el tekniği farkı (arpej, palm-mute, aksan, pena/parmak) hakkında kısa Türkçe açıklama',
+        },
       },
       required: ['arrows', 'counts', 'notes'],
     },
@@ -226,9 +235,15 @@ Kritik Kurallar:
 1. DOĞRULUK EN ÖNCELİKLİDİR: Şarkının gerçek orijinal tonunu (key), BPM'ini, akort düzenini ve kıta/nakarat akor yürüyüşünü ASLA uydurma. Google Search aracını kullanarak şarkının gerçek akorlarını (ör. AkorClub, Ultimate Guitar, Repertuarım, Tunebat, SongBPM) doğrula.
 2. Akorları standart uluslararası sembollerle yaz (küçük 'm' minör için: G#m, C#m, D#m, F#m, Am, Em, B7, Cadd9 — kesinlikle 'G#M' gibi belirsiz büyük M kullanma).
 3. Orijinal kaydın gerçek tonundaki akorları ver; eğer gitaristler arasında popüler bir kapolu kolay çalım varsa bunu playTips içinde belirt.
-4. EQ ayarlarında aşırı uç değerlerden kaçın (-6 ile +6 arası müzikal değerler tercih et).
-5. Şarkının gerçek BPM'ine uygun bir delay.time (0-100 arası, 40ms=0, 1000ms=100 doğrusal ölçek) hesapla.
-6. Sadece geçerli JSON döndür.`;
+4. RİTİM KALIPLARINDA ASLA TEKRARA DÜŞME: Her şarkıya ezbere "↓ ↓ ↑ ↑ ↓ ↑" yazma! Şarkının gerçek stiline, temposuna, ölçüsüne (4/4, 3/4, 6/8, 9/8) ve web kaynaklarında belirtilen ritme göre özgün sağ el kalıbı ver:
+   - Arpejli/sakin şarkılarda (ör. indie/slow rock kıtası) gerçek arpej kalıbını veya seyrek bas-tiz vuruşunu yaz.
+   - Sert rock/punk/metal şarkılarda palm-mute (PM) ve 8'lik downstroke veya susturmalı (x) ritim yaz.
+   - 6/8 veya 3/4 şarkılarda mutlaka 6/8 (1 2 3 4 5 6) veya 3/4 (1 2 & 3 &) sayımı kullan.
+   - Funk/hareketli indie şarkılarda 16'lık ve susturmalı (x) vuruşları göster.
+   - Kıta ve nakarat ritmi farklıysa bunu arrows veya notes içinde netçe ayır.
+5. EQ ayarlarında aşırı uç değerlerden kaçın (-6 ile +6 arası müzikal değerler tercih et).
+6. Şarkının gerçek BPM'ine uygun bir delay.time (0-100 arası, 40ms=0, 1000ms=100 doğrusal ölçek) hesapla.
+7. Sadece geçerli JSON döndür.`;
 
 async function callGemini({
   apiKey,
