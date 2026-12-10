@@ -6,7 +6,7 @@ const STANDARD_OPEN_MIDIS = [40, 45, 50, 55, 59, 64];
 const RHYTHM_PRESETS = [
   {
     id: 'slow_tr',
-    label: 'Slow Rock (A YYA)',
+    label: 'A YYA · A YYA · AYA',
     arrows: '↓ ↑ ↑ ↓  ↓ ↑ ↑ ↓  ↓ ↑ ↓',
     counts: '1 & 2 &  3 & 4 &  1 & 2',
     notes: 'Türkçe akustik/indie rock klasiği: A YYA · A YYA · AYA akışıyla yumuşak bilek vuruşu.',
