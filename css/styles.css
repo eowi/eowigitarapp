@@ -1420,11 +1420,20 @@ button {
   border-radius: 12px;
   background: #0b0d11;
   border: 1px solid var(--border);
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  line-height: 1.55;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Arial, sans-serif;
+  line-height: 1.62;
   color: #e2e8f0;
   overflow-x: auto;
   white-space: pre;
+}
+
+.tab-reader.is-mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  line-height: 1.52;
+}
+
+.tab-reader.is-sans .tab-chord-line {
+  font-weight: 700;
 }
 
 .tab-reader.is-wrapped {

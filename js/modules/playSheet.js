@@ -160,8 +160,9 @@ export class PlaySheetView {
     this.isEditingNotes = false;
     this.isEditingChords = false;
     this.isEditingStrum = false;
-    this.tabFontSize = 13;
+    this.tabFontSize = 14;
     this.wrapTabs = false;
+    this.tabFontMode = 'auto'; // 'auto' | 'sans' | 'mono'
 
     // Live rhythm previewer state
     this.strumPlaying = false;
@@ -201,6 +202,8 @@ export class PlaySheetView {
     const akorClubUrl = `https://akor.club/?s=${searchQ}`;
     const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song.artist} ${song.songTitle} gitar backing track`)}`;
 
+    const hasAsciiTab = /^[eBGDAE]\|[-0-9hpb/\\~x\s|]+/m.test(song.userNotes || '');
+    const useMonoFont = this.tabFontMode === 'mono' || (this.tabFontMode === 'auto' && hasAsciiTab);
     const strumSteps = parseStrumSteps(song.strummingPattern?.arrows);
     const activePlayBpm = Math.round((song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1));
 
@@ -370,6 +373,9 @@ export class PlaySheetView {
           <div class="tab-controls">
             <button type="button" class="icon-mini-btn" data-font-dec aria-label="Yazıyı küçült">A-</button>
             <button type="button" class="icon-mini-btn" data-font-inc aria-label="Yazıyı büyüt">A+</button>
+            <button type="button" class="icon-mini-btn ${useMonoFont ? 'is-active' : ''}" data-toggle-font-mode title="Akor/Tab yazı tipi hizalaması (Sans / Mono)">
+              ${useMonoFont ? 'Mono' : 'Sans'}
+            </button>
             <button type="button" class="icon-mini-btn ${this.wrapTabs ? 'is-active' : ''}" data-toggle-wrap title="Satır kaydırma">Satır</button>
             <button type="button" class="btn-chip ${this.isEditingNotes ? 'is-primary' : ''}" data-toggle-edit>
               ${this.isEditingNotes ? 'Kaydet / Oku' : 'Düzenle'}
@@ -380,7 +386,7 @@ export class PlaySheetView {
         ${
           this.isEditingNotes
             ? `<textarea class="tab-editor" data-notes-input rows="14" placeholder="Buraya Songsterr, Ultimate Guitar veya AkorClub'dan kopyaladığın tab, akor veya notlarını yapıştırabilirsin...">${escapeHtml(song.userNotes || '')}</textarea>`
-            : `<pre class="tab-reader ${this.wrapTabs ? 'is-wrapped' : ''}" style="font-size:${this.tabFontSize}px">${formatTabReaderHtml(song.userNotes)}</pre>`
+            : `<pre class="tab-reader ${useMonoFont ? 'is-mono' : 'is-sans'} ${this.wrapTabs ? 'is-wrapped' : ''}" style="font-size:${this.tabFontSize}px">${formatTabReaderHtml(song.userNotes)}</pre>`
         }
       </div>
 
@@ -681,6 +687,13 @@ export class PlaySheetView {
       if (e.target.closest('[data-font-inc]')) {
         this.tabFontSize = Math.min(20, this.tabFontSize + 1);
         this.callbacks.onFontSizeChange?.(this.tabFontSize);
+        this.render(this.song);
+        return;
+      }
+      if (e.target.closest('[data-toggle-font-mode]')) {
+        const hasAsciiTab = /^[eBGDAE]\|[-0-9hpb/\\~x\s|]+/m.test(this.song.userNotes || '');
+        const currentlyMono = this.tabFontMode === 'mono' || (this.tabFontMode === 'auto' && hasAsciiTab);
+        this.tabFontMode = currentlyMono ? 'sans' : 'mono';
         this.render(this.song);
         return;
       }
