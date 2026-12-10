@@ -169,7 +169,10 @@ export class PlaySheetView {
     this.strumPlaying = false;
     this.strumSlowMode = false;
     this.strumStepIdx = -1;
+    this.strumChordIdx = 0;
+    this.strumSectionIdx = null; // null = auto-pick Nakarat if available, else 0; -1 = Tek Akor
     this.strumTimer = null;
+    this._lastSongId = '';
 
     // Auto-scroll state
     this.scrolling = false;
@@ -188,7 +191,37 @@ export class PlaySheetView {
     this.tabFontSize = Math.max(10, Math.min(20, Number(size) || 13));
   }
 
+  _resolveStrumSectionIndex(song) {
+    const sections = (song?.chordProgression || []).filter((g) => g.chords?.length);
+    if (!sections.length) return -1;
+    if (this.strumSectionIdx === -1) return -1;
+    if (
+      typeof this.strumSectionIdx === 'number' &&
+      this.strumSectionIdx >= 0 &&
+      this.strumSectionIdx < sections.length
+    ) {
+      return this.strumSectionIdx;
+    }
+    const chorusIdx = sections.findIndex((g) => /nakarat|chorus/i.test(g.section || ''));
+    return chorusIdx >= 0 ? chorusIdx : 0;
+  }
+
+  _getStrumChordList(song) {
+    const sections = (song?.chordProgression || []).filter((g) => g.chords?.length);
+    if (!sections.length) return [song?.rootNote || 'Em'];
+    const idx = this._resolveStrumSectionIndex(song);
+    if (idx === -1) return [sections[0].chords[0]];
+    return sections[idx].chords;
+  }
+
   render(song) {
+    const songChanged = song?.id && song.id !== this._lastSongId;
+    if (songChanged) {
+      this.stopStrumPreview();
+      this.strumSectionIdx = null;
+      this.strumChordIdx = 0;
+      this._lastSongId = song.id;
+    }
     this.song = song;
     if (!song) {
       this.container.innerHTML = `<div class="empty-state">Henüz seçili şarkı yok. <strong>Ton</strong> sekmesinden bir şarkı oluşturabilir veya <strong>Repertuar</strong>dan seçebilirsin.</div>`;
@@ -208,6 +241,9 @@ export class PlaySheetView {
     const strumSteps = parseStrumSteps(song.strummingPattern?.arrows);
     const activePlayBpm = Math.round((song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1));
     const suggestedGroups = getSuggestedChordsForKey(song.rootNote, song.key, song.scaleType);
+    const validSections = (song.chordProgression || []).filter((g) => g.chords?.length);
+    const activeSecIdx = this._resolveStrumSectionIndex(song);
+    const strumChords = this._getStrumChordList(song);
 
     const chordsHtml = (song.chordProgression || []).length
       ? song.chordProgression
@@ -337,6 +373,34 @@ export class PlaySheetView {
         `
             : `
           <div class="strum-box">
+            ${
+              validSections.length > 0
+                ? `
+              <div class="strum-section-picker">
+                ${validSections
+                  .map(
+                    (sec, idx) => `
+                  <button type="button" class="strum-sec-pill ${activeSecIdx === idx ? 'is-active' : ''}" data-strum-sec="${idx}">
+                    ${escapeHtml(sec.section)}
+                  </button>`
+                  )
+                  .join('')}
+                <button type="button" class="strum-sec-pill ${activeSecIdx === -1 ? 'is-active' : ''}" data-strum-sec="-1">
+                  Tek Akor
+                </button>
+              </div>
+              <div class="strum-chord-strip">
+                ${strumChords
+                  .map(
+                    (ch, idx) => `
+                  <span class="strum-chord-pill ${this.strumPlaying && this.strumChordIdx === idx ? 'is-active' : ''}" data-strum-chord-idx="${idx}">
+                    ${escapeHtml(ch)}
+                  </span>`
+                  )
+                  .join('')}
+              </div>`
+                : ''
+            }
             <div class="strum-tokens" data-strum-tokens>
               ${strumSteps
                 .map((tok, i) => {
@@ -356,7 +420,7 @@ export class PlaySheetView {
 
             <div class="strum-player-row">
               <button type="button" class="btn-chip ${this.strumPlaying ? 'is-danger-ghost' : 'is-primary'}" data-strum-play>
-                ${this.strumPlaying ? '■ Ritmi Durdur' : `▶ Ritmi Dinle (${activePlayBpm} BPM)`}
+                ${this.strumPlaying ? '■ Durdur' : `▶ ${activeSecIdx >= 0 ? escapeHtml(validSections[activeSecIdx].section) : 'Ritmi'} Çal (${activePlayBpm} BPM)`}
               </button>
               <button type="button" class="icon-mini-btn ${this.strumSlowMode ? 'is-active' : ''}" data-strum-slow title="Yavaş çalışma hızı (%75)">
                 0.75x
@@ -479,25 +543,26 @@ export class PlaySheetView {
   stopStrumPreview() {
     this.strumPlaying = false;
     this.strumStepIdx = -1;
+    this.strumChordIdx = 0;
     if (this.strumTimer) {
       clearInterval(this.strumTimer);
       this.strumTimer = null;
     }
     this.container.querySelectorAll('[data-strum-idx]').forEach((el) => el.classList.remove('is-lit'));
+    this.container.querySelectorAll('[data-strum-chord-idx]').forEach((el) => el.classList.remove('is-active'));
     const btn = this.container.querySelector('[data-strum-play]');
     if (btn && this.song) {
       const bpm = Math.round((this.song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1));
-      btn.textContent = `▶ Ritmi Dinle (${bpm} BPM)`;
+      const validSections = (this.song.chordProgression || []).filter((g) => g.chords?.length);
+      const secIdx = this._resolveStrumSectionIndex(this.song);
+      const secLabel = secIdx >= 0 && validSections[secIdx] ? validSections[secIdx].section : 'Ritmi';
+      btn.textContent = `▶ ${secLabel} Çal (${bpm} BPM)`;
       btn.className = 'btn-chip is-primary';
     }
   }
 
-  _getSongPreviewChordFreqs() {
-    const firstChord =
-      this.song?.chordProgression?.find((g) => g.chords?.length)?.chords?.[0] ||
-      this.song?.rootNote ||
-      'Em';
-    const data = getChordVoicings(firstChord);
+  _chordSymbolToFreqs(symbol) {
+    const data = getChordVoicings(symbol || 'Em');
     const frets = data?.voicings?.[0]?.frets || [0, 2, 2, 0, 0, 0];
     const freqs = [];
     frets.forEach((f, sIdx) => {
@@ -515,34 +580,48 @@ export class PlaySheetView {
     audioEngine.ensureContext();
     this.strumPlaying = true;
     this.strumStepIdx = -1;
+    this.strumChordIdx = 0;
 
     const steps = parseStrumSteps(this.song.strummingPattern?.arrows);
-    const freqs = this._getSongPreviewChordFreqs();
+    const chordSymbols = this._getStrumChordList(this.song);
+    const chordFreqBank = chordSymbols.map((sym) => this._chordSymbolToFreqs(sym));
     const bpm = Math.max(40, Math.min(220, (this.song.bpm || 100) * (this.strumSlowMode ? 0.75 : 1)));
-    // Treat each step as an 8th note (half a beat) so patterns like A YYA A YYA AYA groove naturally!
     const stepMs = Math.round((60000 / bpm) / 2);
 
     const btn = this.container.querySelector('[data-strum-play]');
     if (btn) {
-      btn.textContent = '■ Ritmi Durdur';
+      btn.textContent = '■ Durdur';
       btn.className = 'btn-chip is-danger-ghost';
     }
 
+    let firstCycle = true;
     const tick = () => {
       if (!this.strumPlaying) return;
       this.strumStepIdx = (this.strumStepIdx + 1) % steps.length;
+      if (this.strumStepIdx === 0) {
+        if (firstCycle) {
+          firstCycle = false;
+        } else {
+          this.strumChordIdx = (this.strumChordIdx + 1) % chordFreqBank.length;
+        }
+        this.container.querySelectorAll('[data-strum-chord-idx]').forEach((el) => {
+          el.classList.toggle('is-active', Number(el.dataset.strumChordIdx) === this.strumChordIdx);
+        });
+      }
+
       const tok = steps[this.strumStepIdx];
+      const activeFreqs = chordFreqBank[this.strumChordIdx] || chordFreqBank[0];
 
       this.container.querySelectorAll('[data-strum-idx]').forEach((el) => {
         el.classList.toggle('is-lit', Number(el.dataset.strumIdx) === this.strumStepIdx);
       });
 
       if (tok === '↓') {
-        audioEngine.strumChord(freqs, 0.018, { direction: 'down', duration: 0.42, volumeScale: 0.95 });
+        audioEngine.strumChord(activeFreqs, 0.018, { direction: 'down', duration: 0.48, volumeScale: 0.95 });
       } else if (tok === '↑') {
-        audioEngine.strumChord(freqs, 0.014, { direction: 'up', duration: 0.34, volumeScale: 0.78 });
+        audioEngine.strumChord(activeFreqs, 0.014, { direction: 'up', duration: 0.36, volumeScale: 0.78 });
       } else if (tok === 'x') {
-        audioEngine.playMutedStrum(0.26);
+        audioEngine.playMutedStrum(0.32);
       }
     };
 
@@ -626,6 +705,16 @@ export class PlaySheetView {
       const chordBtn = e.target.closest('[data-chord-diagram]');
       if (chordBtn) {
         this.callbacks.onOpenChordDiagram?.(chordBtn.dataset.chordDiagram);
+        return;
+      }
+
+      const strumSecBtn = e.target.closest('[data-strum-sec]');
+      if (strumSecBtn) {
+        const wasPlaying = this.strumPlaying;
+        this.stopStrumPreview();
+        this.strumSectionIdx = Number(strumSecBtn.dataset.strumSec);
+        this.render(this.song);
+        if (wasPlaying) this.startStrumPreview();
         return;
       }
 

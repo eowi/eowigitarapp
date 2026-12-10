@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kozmos-asistan-v16';
+const CACHE_NAME = 'kozmos-asistan-v17';
 const APP_SHELL = [
   './',
   './index.html',
